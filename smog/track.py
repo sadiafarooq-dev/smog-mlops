@@ -59,8 +59,9 @@ def _log(r):
             m["live_model_rmse"] = r["champion_test"]["rmse"]
         if r["test_without_forecast"]:
             m["rmse_without_forecast"] = r["test_without_forecast"]["rmse"]
+        m.update({f"val_rmse_{c['model']}": c["rmse"] for c in r["all_models"]})  # all 18
         mlflow.log_metrics(m)
-        for c in r["all_models"]:
+        for c in r["all_models"][:5]:  # the best 5 also get their own row
             with mlflow.start_run(run_name=f"{r['city']}-{c['model']}", nested=True,
                                   tags={**tags, "kind": "candidate"}):
                 mlflow.log_param("model", c["model"])

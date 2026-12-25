@@ -16,9 +16,13 @@ else
   echo "Creating the website"
   aws lambda create-function --function-name "$APP" --package-type Image \
     --code "ImageUri=$IMAGE" --role "arn:aws:iam::$ACCOUNT:role/$APP-lambda" \
-    --memory-size 1536 --timeout 60 --environment "Variables={BUCKET=$BUCKET}" > /dev/null
+    --memory-size 2048 --timeout 150 --environment "Variables={BUCKET=$BUCKET}" > /dev/null
   aws lambda wait function-active-v2 --function-name "$APP"
 fi
+
+aws lambda update-function-configuration --function-name "$APP" \
+  --memory-size 2048 --timeout 150 > /dev/null
+aws lambda wait function-updated-v2 --function-name "$APP"
 
 aws lambda get-function-url-config --function-name "$APP" > /dev/null 2>&1 || \
   aws lambda create-function-url-config --function-name "$APP" --auth-type NONE > /dev/null

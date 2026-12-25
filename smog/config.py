@@ -11,7 +11,32 @@ CITIES = {
     "sialkot": (32.4945, 74.5229),
     "gujranwala": (32.1877, 74.1945),
     "hyderabad": (25.3960, 68.3578),
+    "sargodha": (32.0836, 72.6711),
+    "bahawalpur": (29.3956, 71.6836),
+    "sukkur": (27.7052, 68.8574),
+    "larkana": (27.5590, 68.2120),
+    "rahim_yar_khan": (28.4202, 70.2952),
+    "dera_ghazi_khan": (30.0561, 70.6348),
+    "dera_ismail_khan": (31.8313, 70.9017),
+    "abbottabad": (34.1688, 73.2215),
+    "mardan": (34.1986, 72.0404),
+    "gujrat": (32.5742, 74.0754),
+    "jhang": (31.2681, 72.3181),
+    "sahiwal": (30.6682, 73.1114),
+    "okara": (30.8138, 73.4534),
+    "nawabshah": (26.2442, 68.4100),
+    "mirpur_khas": (25.5276, 69.0111),
+    "gwadar": (25.1264, 62.3225),
+    "turbat": (26.0031, 63.0544),
+    "khuzdar": (27.8000, 66.6167),
+    "mingora": (34.7717, 72.3600),
+    "bannu": (32.9861, 70.6042),
 }
+
+
+def city_name(city):
+    return city.replace("_", " ").title()
+
 
 TARGET = "us_aqi"      # what we predict
 HORIZON = 24           # how many hours ahead

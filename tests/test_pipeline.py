@@ -59,6 +59,6 @@ def test_old_model_is_kept_when_new_one_is_not_better(tmp_path):
     first = train_city("lahore", df, workers=2, out=tmp_path / "a")
     assert first["champion_test"] is None
     second = train_city("lahore", df, workers=2, out=tmp_path / "b",
-                        champion_dir=tmp_path / "a" / "lahore")
+                        champion=tmp_path / "a" / "lahore" / "model.joblib")
     assert second["champion_test"] == second["test"]
     assert not second["promoted"]

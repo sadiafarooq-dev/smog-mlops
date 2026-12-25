@@ -36,7 +36,7 @@ def site(model, monkeypatch):
     monkeypatch.setattr(web, "read", lambda k: store[k])
     monkeypatch.setattr(web, "load_model", lambda c: model)
     monkeypatch.setattr(web, "live_data", lambda: {c: df for c in CITIES})
-    monkeypatch.setattr(web, "_memory", {"data": None, "failed_at": 0.0})
+    monkeypatch.setattr(web, "_memory", {"data": None, "tried_at": 0.0, "lab": None, "lab_at": 0.0})
     return store
 
 
@@ -90,10 +90,15 @@ def test_calibration_learns_how_fast_errors_fade():
 def test_pages(site):
     assert "Pakistan" in get("/")["body"]
     data = json.loads(get("/api/forecast")["body"])
-    assert len(data["cities"]) == 10
+    assert len(data["cities"]) == 30
     assert json.loads(get("/api/health")["body"])["ok"]
     assert get("/nothing")["statusCode"] == 404
     assert "predictions/latest.json" in site
+    for path in ("/style.css", "/app.js", "/text.js"):
+        assert get(path)["statusCode"] == 200
+    assert get("/api/monitoring")["statusCode"] == 200
+    lab = json.loads(get("/api/lab")["body"])
+    assert lab["speedtests"]["machines"][-1]["machines"] == 10
 
 
 def test_old_predictions_are_shown_when_the_data_source_fails(site, monkeypatch):
@@ -101,7 +106,7 @@ def test_old_predictions_are_shown_when_the_data_source_fails(site, monkeypatch)
     old = json.loads(site["predictions/latest.json"])
     old["generated_at"] = "2026-01-01T00:00:00+00:00"
     site["predictions/latest.json"] = json.dumps(old).encode()
-    web._memory["data"] = None
+    web._memory.update(data=None, tried_at=0.0)
 
     def broken():
         raise RuntimeError("data source is down")
@@ -115,3 +120,47 @@ def test_old_predictions_are_shown_when_the_data_source_fails(site, monkeypatch)
 def test_no_predictions_gives_a_clear_error(site, monkeypatch):
     monkeypatch.setattr(web, "live_data", lambda: {})
     assert get("/api/forecast")["statusCode"] == 503
+
+
+def test_reasons_add_up_to_the_forecast(model):
+    from smog.data import make_features
+    from smog.explain import explain
+    bundle, _, cal = model
+    b = pd.DataFrame(cal["background"]["rows"], columns=cal["background"]["columns"])
+    row = make_features(fake_data(10))[bundle["features"]].iloc[[-60]]
+    r = explain(bundle["model"], row, b)
+    total = r["usual"] + sum(r["effects"].values())
+    assert abs(total - bundle["model"].predict(row)[0]) < 1e-6
+
+
+def test_monitoring_compares_the_right_hours():
+    from datetime import datetime, timedelta, timezone
+    from smog import monitor
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+
+    def forecast_made_at(hour):  # says 100 + lead, so we can see which lead was used
+        t = datetime.strptime(hour, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+        return {"cities": [{"id": "lahore", "now": {"aqi": 90}, "forecast": {
+            "times": [iso(t + timedelta(hours=k)) for k in range(1, 25)],
+            "aqi": [100 + k for k in range(1, 25)]}}]}
+    data = {"generated_at": "x", "cities": [{
+        "id": "lahore", "model": {"typical_error": 10}, "unusual": [],
+        "past": {"times": [iso(now - timedelta(hours=k)) for k in range(47, -1, -1)],
+                 "aqi": [150] * 48}}]}
+    records = monitor.update({}, data, forecast_made_at)
+    assert records[monitor.key(now)]["lahore"] == [150, 124, 106, 90]
+    result = monitor.report(records, data)
+    assert result["error_24"] == 26 and result["error_6"] == 44 and result["error_guess"] == 60
+    assert result["warnings"] == ["lahore"]                       # 26 is more than 1.5 x 10
+    data["cities"][0]["model"]["typical_error"] = 20
+    assert monitor.report(records, data)["warnings"] == []
+    empty = monitor.report(monitor.update({}, data, lambda h: 1 / 0), data)
+    assert empty["checks_24"] == 0 and empty["cities"][0]["status"] == "collecting"
+
+
+def test_every_city_has_an_urdu_name_and_a_place():
+    text = (Path(web.__file__).parent / "text.js").read_text(encoding="utf-8")
+    for city, (lat, lon) in CITIES.items():
+        assert f'{city}:"' in text
+        assert 23 < lat < 37.5 and 60.5 < lon < 77.5

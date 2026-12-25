@@ -1,0 +1,58 @@
+{
+ "measured": "2026-12-25",
+ "cities": 10,
+ "machines": [
+  {
+   "machines": 1,
+   "trials": 1,
+   "work_seconds": 62.21,
+   "speedup": 1.0,
+   "efficiency": 1.0,
+   "speedup_with_setup": 1.0
+  },
+  {
+   "machines": 2,
+   "trials": 1,
+   "work_seconds": 49.18,
+   "speedup": 1.26,
+   "efficiency": 0.63,
+   "speedup_with_setup": 1.03
+  },
+  {
+   "machines": 5,
+   "trials": 1,
+   "work_seconds": 21.18,
+   "speedup": 2.94,
+   "efficiency": 0.59,
+   "speedup_with_setup": 1.55
+  },
+  {
+   "machines": 10,
+   "trials": 1,
+   "work_seconds": 11.88,
+   "speedup": 5.24,
+   "efficiency": 0.52,
+   "speedup_with_setup": 1.75
+  }
+ ],
+ "workers": [
+  {
+   "workers": 1,
+   "seconds": 14.29,
+   "speedup": 1.0,
+   "efficiency": 1.0
+  },
+  {
+   "workers": 2,
+   "seconds": 7.84,
+   "speedup": 1.82,
+   "efficiency": 0.91
+  },
+  {
+   "workers": 4,
+   "seconds": 6.04,
+   "speedup": 2.37,
+   "efficiency": 0.59
+  }
+ ]
+}

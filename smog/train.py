@@ -1,6 +1,7 @@
-"""Train many models for one city IN PARALLEL and keep the best one.
+"""Train many models for each city IN PARALLEL and keep the best one.
 
-    python -m smog.train --city lahore --workers 4
+    python -m smog.train --city lahore                 one city
+    python -m smog.train --machine 0 --machines 10     this machine's share of all cities
 """
 import os
 
@@ -11,6 +12,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 import argparse
 import json
 import time
+import traceback
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,7 +31,8 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from smog.calibrate import calibrate
-from smog.config import CITIES, HORIZON, MIN_IMPROVEMENT, TARGET
+from smog.config import (AIR_VARS, CITIES, HORIZON, MIN_IMPROVEMENT, TARGET,
+                         WEATHER_VARS)
 from smog.data import download, fake_data, make_dataset
 
 
@@ -84,10 +87,13 @@ def _fit(model, X, y):
 
 
 def _fit_one(name, model, X, y, X_val, y_val):
-    start = time.perf_counter()
+    started, start = time.time(), time.perf_counter()
     _fit(model, X, y)
-    return {"model": name, "seconds": round(time.perf_counter() - start, 2),
-            **scores(y_val, model.predict(X_val))}
+    seconds = time.perf_counter() - start
+    result = scores(y_val, model.predict(X_val))
+    # Which worker did this, and when? (drawn in the Parallel Lab on the website)
+    return {"model": name, "seconds": round(seconds, 2), **result,
+            "worker": os.getpid(), "started": started, "ended": time.time()}
 
 
 def search(X, y, X_val, y_val, workers):
@@ -115,10 +121,9 @@ def decide(new, baseline, champion):
     return False, "live model is still as good or better"
 
 
-def score_champion(folder, Xte, yte):
+def score_champion(path, Xte, yte):
     """Test the model that is live today on the same newest data."""
-    path = Path(folder or "") / "model.joblib"
-    if not folder or not path.exists():
+    if not path or not Path(path).exists():
         return None
     try:
         old = joblib.load(path)
@@ -128,7 +133,8 @@ def score_champion(folder, Xte, yte):
         return None
 
 
-def train_city(city, df, workers, out="artifacts", champion_dir=None):
+def train_city(city, df, workers, out="artifacts", champion=None):
+    begin = time.time()
     X, y = make_dataset(df)
     (Xtr, ytr), (Xva, yva), (Xte, yte) = split_by_time(X, y)
     results, seconds = search(Xtr, ytr, Xva, yva, workers)
@@ -150,13 +156,19 @@ def train_city(city, df, workers, out="artifacts", champion_dir=None):
     # How should the newest reading correct the next few hours?
     early = _fit(candidates()[name], Xtr, ytr)
     calibration = calibrate(_hourly(yva - early.predict(Xva)), _hourly(yte - best.predict(Xte)))
+    # For the website: the normal range of the inputs, and ordinary hours to compare with.
+    calibration["ranges"] = {c: [round(float(v), 2) for v in X[c].quantile([0.005, 0.995])]
+                             for c in AIR_VARS + WEATHER_VARS}
+    sample = X.sample(16, random_state=0)
+    calibration["background"] = {"columns": list(X.columns),
+                                 "rows": sample.round(3).to_numpy().tolist()}
 
-    champion = score_champion(champion_dir, Xte, yte)
+    old = score_champion(champion, Xte, yte)
     promoted, reason = decide(new["rmse"], baseline["rmse"],
-                              champion["rmse"] if champion else None)
+                              old["rmse"] if old else None)
     report = {
         "city": city, "best_model": name,
-        "test": new, "baseline_test": baseline, "champion_test": champion,
+        "test": new, "baseline_test": baseline, "champion_test": old,
         "test_without_forecast": without,
         "calibration": calibration,
         "beats_baseline": new["rmse"] < baseline["rmse"],
@@ -174,20 +186,48 @@ def train_city(city, df, workers, out="artifacts", champion_dir=None):
     joblib.dump({"model": live, "test_model": best, "features": list(X.columns),
                  "city": city, "model_name": name, "trained_at": report["trained_at"]},
                 folder / "model.joblib", compress=3)
+    report["phase"] = {"started": begin, "ended": time.time()}
     (folder / "metrics.json").write_text(json.dumps(report, indent=2))
     return report
 
 
-if __name__ == "__main__":
+def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--city", required=True, choices=sorted(CITIES))
+    p.add_argument("--city", choices=sorted(CITIES))
+    p.add_argument("--machine", type=int, default=0)
+    p.add_argument("--machines", type=int, default=1)
     p.add_argument("--workers", type=int, default=os.cpu_count())
-    p.add_argument("--champion", help="folder with the model that is live today")
+    p.add_argument("--champions", default="champion", help="folder with the live models")
     p.add_argument("--fake", action="store_true", help="made-up data, for testing only")
     a = p.parse_args()
-    data = fake_data() if a.fake else download(a.city)
-    r = train_city(a.city, data, a.workers, champion_dir=a.champion)
-    print(json.dumps({k: v for k, v in r.items() if k != "all_models"}, indent=2))
-    if not a.fake or os.environ.get("MLFLOW_TRACKING_URI"):
-        from smog.track import log_report
-        log_report(r)
+
+    # DISTRIBUTED: machine 0 takes cities 0, 10, 20; machine 1 takes 1, 11, 21; ...
+    mine = [a.city] if a.city else list(CITIES)[a.machine::a.machines]
+    done, downloads = [], {}
+    for city in mine:
+        try:
+            t = time.time()
+            data = fake_data(seed=list(CITIES).index(city)) if a.fake else download(city)
+            downloads[city] = {"started": t, "ended": time.time()}
+            live = Path(a.champions) / f"{city}.joblib"
+            if a.city and not live.exists():
+                live = Path(a.champions) / "model.joblib"
+            r = train_city(city, data, a.workers, champion=live)
+        except Exception as e:  # one bad city must not stop the others
+            traceback.print_exc()
+            print(f"::warning::{city} was not trained: {type(e).__name__}: {str(e)[:200]}")
+            continue
+        done.append(city)
+        print(city, r["best_model"], r["test"], "->", r["reason"], flush=True)
+        if not a.fake or os.environ.get("MLFLOW_TRACKING_URI"):
+            from smog.track import log_report
+            log_report(r)
+    if not done:
+        raise SystemExit("no city could be trained")
+    Path("artifacts").mkdir(exist_ok=True)
+    Path(f"artifacts/machine-{a.machine}.json").write_text(json.dumps(
+        {"machine": a.machine, "workers": a.workers, "cities": done, "downloads": downloads}))
+
+
+if __name__ == "__main__":
+    main()

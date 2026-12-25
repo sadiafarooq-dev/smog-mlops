@@ -1,40 +1,43 @@
-# Smog Forecasting for Pakistan: parallel and distributed MLOps
+# Tomorrow's air in Pakistan: parallel and distributed MLOps
 
-Predicts the air quality index (US AQI) 24 hours ahead for 10 Pakistani cities.
+Predicts the air quality index (US AQI) for 30 cities in Pakistan, 24 hours ahead.
+The website is live on AWS, in English and Urdu.
 
-## How it works
-1. **Data:** downloads 3 years of hourly air and weather data per city (`smog/data.py`).
-2. **Distributed training:** GitHub Actions gives each city its own cloud machine.
-3. **Parallel training:** each machine trains 18 model settings across its CPUs (`smog/train.py`),
-   including random forests, boosting and a neural network. Slow models start first to balance the load.
-4. **Weather forecasts:** models see the forecast for tomorrow exactly as it was issued 24 hours
-   earlier, never the real weather of tomorrow, because that would be cheating.
-5. **Fair test:** the best model is tested on the newest 15% of data and compared
-   with a simple baseline ("tomorrow will be the same as now").
-6. **Quality gate:** a new model goes live only if it beats the baseline and is at least
-   0.5% better than the live model on the same newest data.
-7. **Experiment tracking:** every model is recorded in MLflow on Databricks (`smog/track.py`).
-8. **Speed tests:** `smog/benchmark.py` measures 1, 2 and 4 workers on one machine.
-   `smog/scaling.py` measures 1, 2, 5 and 10 machines. Both use made-up data of the
-   same size, because they measure time, not accuracy.
-9. **Live website on AWS:** a container on AWS Lambda serves the website and the API (`app/`).
-   Models and predictions are kept in a private S3 bucket. AWS refreshes the predictions every hour.
-10. **Safe deployment:** GitHub logs in to AWS with a short-lived token (OIDC), so no AWS password
-   is stored. After each deployment the live website is tested automatically.
-11. **Newest reading:** today's error of the model corrects the next few hours and then fades
-   (`smog/calibrate.py`). How fast it fades is learned on validation data and tested on unseen data.
+## Parallel and distributed computing
+- **Distributed:** 10 cloud machines share 30 cities, 3 cities each (`.github/workflows/train.yml`).
+- **Parallel:** each machine trains 18 model settings per city on all its CPUs (`smog/train.py`).
+  Slow models start first, which balances the load.
+- **Recorded:** every training run saves when each worker trained which model.
+  The Parallel lab page draws it (`smog/publish.py`).
+- **Measured:** 1, 2 and 4 workers on one machine (`smog/benchmark.py`), and 1, 2, 5 and 10
+  machines, three times each (`smog/scaling.py`). These tests use made-up data of the same size,
+  because they measure time, not accuracy.
 
-## Status
-- [x] Part 1: data, parallel training, tests, daily automation
-- [x] Part 2: forecasts, more models, experiment tracking, quality gate, multi-machine test
-- [x] Part 3: prediction API and dashboard on AWS
-- [ ] Part 4: drift monitoring
+## MLOps
+- **Data:** 3 years of hourly air and weather data per city, plus the weather forecasts as they
+  were issued 24 hours earlier. The real weather of tomorrow is never used (`smog/data.py`).
+- **Fair test:** the newest 15% of the data, compared with "tomorrow will be the same as now".
+- **Tracking:** every experiment is recorded in MLflow on Databricks (`smog/track.py`).
+- **Quality gate:** a new model goes live only if it beats the baseline and is at least 0.5%
+  better than the live model on the same newest data.
+- **Newest reading:** the current error corrects the next few hours, then fades (`smog/calibrate.py`).
+- **Monitoring:** every hour, old forecasts are compared with what happened. A city gets a warning
+  when its live error is more than 1.5 times the tested error, or when its inputs are outside
+  the range the model learned from (`smog/monitor.py`).
+- **Deployment:** a container on AWS Lambda serves the site (`app/`). GitHub logs in to AWS with a
+  short-lived token, so no AWS password is stored. The live site is tested after each deployment.
+
+## Explanations
+`smog/explain.py` calculates Shapley values for groups of inputs. They show how the model reached
+its answer, not what causes smog.
+
+## Limits
+- Data is from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) and CAMS. These are model
+  estimates, not official station readings. Errors in CAMS itself are not measured here.
+- CAMS has a coarse grid, so cities close to each other can have similar values.
+- The outdoor advice follows the US AQI groups and is not medical advice.
 
 ## Run
     pip install -r requirements.txt
     python -m pytest -q
     python -m smog.train --city lahore
-
-Data: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), using CAMS air quality data.
-These are model estimates, not readings from official ground stations. The models learn to
-predict the CAMS estimate, so errors in CAMS itself are not measured here.
