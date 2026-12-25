@@ -1,7 +1,7 @@
 name: Train smog models
 
 on:
-  workflow_dispatch:        # the "Run workflow" button
+  workflow_dispatch:        # the "Run workflow" button (also runs the speed tests)
   push:
     branches: [main]
   schedule:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: train
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -40,23 +40,51 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.13", cache: pip }
       - run: pip install -r requirements.txt
-      - run: python -m smog.train --city ${{ matrix.city }}
-      - uses: actions/upload-artifact@v4
+      - name: Get the model that is live today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p champion
+          if gh release view production > /dev/null 2>&1; then
+            gh release download production --pattern "${{ matrix.city }}.joblib" \
+              --output champion/model.joblib || echo "No live model for this city yet"
+          else
+            echo "No live models yet"
+          fi
+      - name: Train and compare
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python -m smog.train --city ${{ matrix.city }} --champion champion
+      - uses: actions/upload-artifact@v7
         with:
           name: model-${{ matrix.city }}
           path: artifacts/
           retention-days: 7
 
-  summary:
+  # QUALITY GATE: only models that beat the live ones are published.
+  publish:
     needs: [test, train]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: model-*, path: artifacts }
       - run: python3 -m smog.summary >> "$GITHUB_STEP_SUMMARY"
+      - run: python3 -m smog.publish
+      - name: Publish the promoted models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(ls release)" ]; then echo "Nothing to publish"; exit 0; fi
+          gh release view production > /dev/null 2>&1 || gh release create production \
+            --title "Live models" --notes "Models that passed the quality gate."
+          gh release upload production release/* --clobber
 
+  # SPEED TEST 1: 1, 2 and 4 workers on one machine.
   benchmark:
     needs: test
     if: github.event_name == 'workflow_dispatch'
@@ -68,8 +96,54 @@ jobs:
         with: { python-version: "3.13", cache: pip }
       - run: pip install -r requirements.txt
       - run: python -m smog.benchmark --workers 1 2 4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: speedup-graph
           path: artifacts/benchmark/
+          retention-days: 30
+
+  # SPEED TEST 2: the same work on 1, 2, 5 and 10 machines.
+  scaling:
+    needs: [test, train]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        part: ["1 0", "2 0", "2 1", "5 0", "5 1", "5 2", "5 3", "5 4",
+               "10 0", "10 1", "10 2", "10 3", "10 4",
+               "10 5", "10 6", "10 7", "10 8", "10 9"]
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: |
+          set -- ${{ matrix.part }}
+          python -m smog.scaling run --machines "$1" --index "$2"
+          echo "PART=$1-$2" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scaling-${{ env.PART }}
+          path: artifacts/scaling/
+          retention-days: 1
+
+  scaling-report:
+    needs: scaling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with: { pattern: scaling-*, path: artifacts }
+      - run: python -m smog.scaling report >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: machines-graph
+          path: |
+            artifacts/scaling/machines.png
+            artifacts/scaling/machines.json
           retention-days: 30
