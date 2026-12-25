@@ -28,6 +28,7 @@ from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from smog.calibrate import calibrate
 from smog.config import CITIES, HORIZON, MIN_IMPROVEMENT, TARGET
 from smog.data import download, fake_data, make_dataset
 
@@ -98,6 +99,11 @@ def search(X, y, X_val, y_val, workers):
     return sorted(results, key=lambda r: r["rmse"]), time.perf_counter() - start
 
 
+def _hourly(residuals):
+    """Keep gaps as gaps, so that "one hour later" is always exactly one hour."""
+    return residuals.asfreq("h").to_numpy()
+
+
 def decide(new, baseline, champion):
     """THE QUALITY GATE: should the new model go live? (numbers are test RMSE)"""
     if new >= baseline:
@@ -141,6 +147,10 @@ def train_city(city, df, workers, out="artifacts", champion_dir=None):
         m = _fit(candidates()[name], X[plain].iloc[:cut], y.iloc[:cut])
         without = scores(yte, m.predict(Xte[plain]))
 
+    # How should the newest reading correct the next few hours?
+    early = _fit(candidates()[name], Xtr, ytr)
+    calibration = calibrate(_hourly(yva - early.predict(Xva)), _hourly(yte - best.predict(Xte)))
+
     champion = score_champion(champion_dir, Xte, yte)
     promoted, reason = decide(new["rmse"], baseline["rmse"],
                               champion["rmse"] if champion else None)
@@ -148,6 +158,7 @@ def train_city(city, df, workers, out="artifacts", champion_dir=None):
         "city": city, "best_model": name,
         "test": new, "baseline_test": baseline, "champion_test": champion,
         "test_without_forecast": without,
+        "calibration": calibration,
         "beats_baseline": new["rmse"] < baseline["rmse"],
         "promoted": promoted, "reason": reason,
         "workers": workers, "search_seconds": round(seconds, 2),

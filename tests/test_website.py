@@ -19,7 +19,7 @@ def model(tmp_path_factory):
     import joblib
     out = tmp_path_factory.mktemp("m")
     report = train_city("lahore", fake_data(60), workers=2, out=out)
-    return joblib.load(out / "lahore" / "model.joblib"), report
+    return joblib.load(out / "lahore" / "model.joblib"), report, report["calibration"]
 
 
 @pytest.fixture
@@ -60,6 +60,31 @@ def test_prediction_ignores_future_air_values(model):
     changed = df.copy()
     changed.loc[changed.index > now, ["us_aqi", "pm2_5", "pm10"]] = 9999
     assert predict_city("lahore", changed, *model, now=now)["forecast"] == before["forecast"]
+
+
+def test_newest_reading_corrects_the_first_hours_most(model):
+    df = fake_data(10)
+    now = df.index[-60]
+    bundle, report, _ = model
+    df.loc[now, "us_aqi"] += 80  # smog suddenly rises, which yesterday's data could not show
+    plain = predict_city("lahore", df, bundle, report, now=now)["forecast"]["aqi"]
+    cal = {"fade": 0.8, "error_by_hour": [5] * 24}
+    fixed = predict_city("lahore", df, bundle, report, cal, now=now)["forecast"]["aqi"]
+    moved = [abs(a - b) for a, b in zip(plain, fixed)]
+    assert moved[0] > 20 and moved[0] >= moved[6] >= moved[-1] and moved[-1] <= 1
+
+
+def test_calibration_learns_how_fast_errors_fade():
+    import numpy as np
+    from smog.calibrate import calibrate
+    rng = np.random.default_rng(0)
+    r = np.zeros(8000)
+    for i in range(1, len(r)):
+        r[i] = 0.9 * r[i - 1] + rng.normal()
+    c = calibrate(r[:4000], r[4000:])
+    assert abs(c["fade"] - 0.9) < 0.03
+    assert c["first_6_hours_after"] < c["first_6_hours_before"]
+    assert calibrate(rng.normal(size=4000), rng.normal(size=4000))["fade"] < 0.2
 
 
 def test_pages(site):

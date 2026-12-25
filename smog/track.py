@@ -53,6 +53,8 @@ def _log(r):
              "baseline_rmse": r["baseline_test"]["rmse"],
              "improvement_percent": 100 * (1 - r["test"]["rmse"] / r["baseline_test"]["rmse"]),
              "promoted": int(r["promoted"]), "search_seconds": r["search_seconds"]}
+        m["first_6_hours_rmse_before"] = r["calibration"]["first_6_hours_before"]
+        m["first_6_hours_rmse_after"] = r["calibration"]["first_6_hours_after"]
         if r["champion_test"]:
             m["live_model_rmse"] = r["champion_test"]["rmse"]
         if r["test_without_forecast"]:

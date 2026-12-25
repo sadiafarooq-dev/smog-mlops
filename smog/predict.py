@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+from smog.calibrate import correct
 from smog.config import AIR_VARS, CITIES, HORIZON, TARGET, WEATHER_VARS
 from smog.data import AIR_URL, make_features
 
@@ -38,7 +39,7 @@ def live_data():
     return result
 
 
-def predict_city(city, df, bundle, report, now=None):
+def predict_city(city, df, bundle, report, calibration=None, now=None):
     """Forecast every one of the next 24 hours, and keep the last 48 for the chart."""
     now = pd.Timestamp(now or datetime.now(timezone.utc).replace(tzinfo=None)).floor("h")
     known = df.loc[:now, TARGET].dropna()
@@ -51,7 +52,16 @@ def predict_city(city, df, bundle, report, now=None):
     if len(X) != HORIZON or X.isna().any().any():
         raise ValueError("some inputs are missing")
     # The row for hour t predicts hour t + 24.
-    values = np.clip(bundle["model"].predict(X), 0, 500).round().astype(int).tolist()
+    raw = bundle["model"].predict(X)
+    errors = [round(report["test"]["rmse"])] * HORIZON
+    if calibration:
+        # What did the model say yesterday about this hour? Pass on its error.
+        then = make_features(df).loc[[now - pd.Timedelta(hours=HORIZON)], bundle["features"]]
+        if not then.isna().any().any():
+            error_now = known.iloc[-1] - bundle["model"].predict(then)[0]
+            raw = correct(raw, error_now, calibration["fade"])
+            errors = [round(e) for e in calibration["error_by_hour"]]
+    values = np.clip(raw, 0, 500).round().astype(int).tolist()
     times = [(t + pd.Timedelta(hours=HORIZON)).isoformat() + "Z" for t in X.index]
     past = known.tail(48)
     peak = int(np.argmax(values))
@@ -64,7 +74,7 @@ def predict_city(city, df, bundle, report, now=None):
         "peak": {"time": times[peak], "aqi": values[peak]},
         "past": {"times": [t.isoformat() + "Z" for t in past.index],
                  "aqi": past.round().astype(int).tolist()},
-        "forecast": {"times": times, "aqi": values},
+        "forecast": {"times": times, "aqi": values, "error": errors},
         "model": {"name": report["best_model"], "typical_error": round(test),
                   "better_than_guess_percent": round(100 * (1 - test / base)),
                   "trained_at": report["trained_at"], "trained_until": report["data_to"]},
@@ -76,8 +86,7 @@ def predict_all(data, load_model, now=None):
     cities, problems = [], {}
     for city in CITIES:
         try:
-            bundle, report = load_model(city)
-            cities.append(predict_city(city, data[city], bundle, report, now))
+            cities.append(predict_city(city, data[city], *load_model(city), now=now))
         except Exception as e:
             problems[city] = f"{type(e).__name__}: {e}"
             print("could not predict", city, problems[city])

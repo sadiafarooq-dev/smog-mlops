@@ -19,5 +19,12 @@ for r in rows:
           f"{rmse(r, 'test_without_forecast')} | {rmse(r, 'baseline_test')} | {gain:.1f}% | "
           f"{rmse(r, 'champion_test')} | "
           f"{'**Promoted**' if r['promoted'] else 'Kept old'}: {r['reason']} |")
+print("\n### Using the newest reading (error in the first 6 hours)\n")
+print("| City | Before | After | Error lower by |")
+print("|---|---|---|---|")
+for r in rows:
+    c = r["calibration"]
+    b, a = c["first_6_hours_before"], c["first_6_hours_after"]
+    print(f"| {r['city'].title()} | {b} | {a} | {100 * (1 - a / b):.1f}% |")
 if gains:
     print(f"\nAverage error reduction over {len(gains)} cities: **{sum(gains) / len(gains):.1f}%**")

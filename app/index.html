@@ -37,6 +37,7 @@ h1{font-size:22px}
 .tag{display:inline-block;padding:4px 12px;font-weight:700;border-radius:4px}
 #when{margin-top:8px;font-weight:500}
 #advice{margin-top:2px}
+#worst{margin-top:12px;padding:12px 18px;border-radius:6px;font-weight:700;width:fit-content;max-width:100%}
 .panel{background:rgba(255,255,255,.78);padding:14px 18px;border-radius:6px}
 
 main{padding-top:36px;padding-bottom:56px;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px 44px}
@@ -50,6 +51,8 @@ main{padding-top:36px;padding-bottom:56px;display:grid;grid-template-columns:min
 .key i.b{height:12px;border:0;background:#1d5f8a2e}
 #map{height:400px;margin-top:12px;border-radius:6px;background:#dbe5e9;z-index:0}
 .pin{display:grid;place-items:center;width:32px!important;height:32px!important;border-radius:50%;border:2px solid #fff;font:700 13px "Familjen Grotesk",system-ui,sans-serif;box-shadow:0 1px 3px #0006}
+.nm{position:absolute;left:36px;top:6px;color:#fff;font-weight:700;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000;white-space:nowrap}
+.nm.left{left:auto;right:36px}
 .pin.on{outline:3px solid var(--ink)}
 .wide{grid-column:1/-1}
 .scroll{overflow-x:auto;margin-top:10px}
@@ -84,6 +87,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 34px;color:var(--soft);fo
       <div id="aqi">–</div>
       <div class="verdict"><span class="tag" id="tag"></span><p id="when"></p><p id="advice"></p></div>
     </div>
+    <p id="worst" hidden></p>
   </div>
 </section>
 
@@ -134,15 +138,16 @@ const hour=t=>new Date(t).toLocaleTimeString("en-GB",{...PK,hour:"numeric",hour1
 const day=t=>new Date(t).toLocaleDateString("en-GB",{...PK,weekday:"long"});
 const el=(tag,text,parent)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e};
 // Punjab cities are close together, so their markers are moved a few pixels apart
-const NUDGE={sialkot:[12,-16],gujranwala:[-18,-8],lahore:[16,12],faisalabad:[-14,16],islamabad:[10,-4],peshawar:[-8,0]};
+const NUDGE={sialkot:[12,-16],gujranwala:[-18,-8],lahore:[16,12],faisalabad:[-14,6],islamabad:[10,-14],peshawar:[-8,-4],multan:[-14,16],hyderabad:[10,-6],karachi:[-4,6]};
+const LEFT=new Set(["gujranwala","faisalabad","multan","peshawar","quetta","karachi"]);
 let data,map,pins={},current;
 
 function chart(c){
   const box=$("chart"),W=Math.max(320,box.clientWidth),H=W<500?260:320,L=38,R=8,T=14,B=44;
-  const pts=[...c.past.times.map((t,i)=>({t:+new Date(t),v:c.past.aqi[i],f:0})),...c.forecast.times.map((t,i)=>({t:+new Date(t),v:c.forecast.aqi[i],f:1}))];
-  const err=c.model.typical_error,t0=pts[0].t,t1=pts.at(-1).t;
-  const step=Math.max(...pts.map(p=>p.v+(p.f?err:0)))>250?100:50;
-  const top=Math.ceil((Math.max(...pts.map(p=>p.v+(p.f?err:0)))+5)/step)*step;
+  const pts=[...c.past.times.map((t,i)=>({t:+new Date(t),v:c.past.aqi[i],f:0})),...c.forecast.times.map((t,i)=>({t:+new Date(t),v:c.forecast.aqi[i],f:1,e:(c.forecast.error||[])[i]??c.model.typical_error}))];
+  const t0=pts[0].t,t1=pts.at(-1).t;
+  const most=Math.max(...pts.map(p=>p.v+(p.e||0))),step=most>250?100:50;
+  const top=Math.ceil((most+5)/step)*step;
   const x=t=>L+(t-t0)/(t1-t0)*(W-L-R),y=v=>T+(1-v/top)*(H-T-B);
   const line=a=>a.map((p,i)=>(i?"L":"M")+x(p.t).toFixed(1)+" "+y(p.v).toFixed(1)).join("");
   const past=pts.filter(p=>!p.f),fut=pts.filter(p=>p.f),joined=[past.at(-1),...fut];
@@ -154,7 +159,7 @@ function chart(c){
     s+=`<text x="${Math.min(x(t),W-26)}" y="${H-B+18}" text-anchor="middle" fill="#4b5e67">${mid?"12 am":"12 pm"}</text>`;
     if(mid&&x(t)<W-50)s+=`<text x="${x(t)}" y="${H-B+35}" text-anchor="middle" fill="#16262e">${day(t).slice(0,3)}</text>`;
   }
-  const up=fut.map(p=>({t:p.t,v:Math.min(top,p.v+err)})),lo=fut.map(p=>({t:p.t,v:Math.max(0,p.v-err)})).reverse();
+  const up=fut.map(p=>({t:p.t,v:Math.min(top,p.v+p.e)})),lo=fut.map(p=>({t:p.t,v:Math.max(0,p.v-p.e)})).reverse();
   s+=`<path d="${line(up)}${line(lo).replace("M","L")}Z" fill="#1d5f8a" opacity=".18"/>`;
   s+=`<path d="${line(past)}" fill="none" stroke="#16262e" stroke-width="2.5" stroke-linejoin="round"/><path d="${line(joined)}" fill="none" stroke="#1d5f8a" stroke-width="2.5" stroke-linejoin="round"/>`;
   s+=`<line x1="${x(past.at(-1).t)}" x2="${x(past.at(-1).t)}" y1="${T}" y2="${H-B}" stroke="#16262e" stroke-dasharray="3 4"/><text x="${x(past.at(-1).t)-6}" y="${T+8}" text-anchor="end" fill="#16262e">Now</text>`;
@@ -180,6 +185,9 @@ function show(id){
   $("tag").style.cssText=`background:${l[2]};color:${l[3]}`;
   $("when").textContent=`Expected ${day(c.tomorrow.time)} at ${hour(c.tomorrow.time)}. It is ${c.now.aqi} now.`;
   $("advice").textContent=l[4];
+  // Warn at the top when an earlier hour is in a worse group than this time tomorrow
+  const pl=level(c.peak.aqi),w=$("worst");w.hidden=LEVELS.indexOf(pl)<=LEVELS.indexOf(l);
+  if(!w.hidden){w.textContent=`Worse before then: ${c.peak.aqi}, ${pl[1].toLowerCase()}, ${day(c.peak.time)} at ${hour(c.peak.time)}. ${pl[4]}`;w.style.background=pl[2];w.style.color=pl[3]}
   $("haze").setAttribute("opacity",Math.min(.93,Math.max(0,(c.tomorrow.aqi-30)/300)).toFixed(2));
   $("chart-title").textContent=`${c.name}: the last two days and the next 24 hours`;
   chart(c);
@@ -204,11 +212,11 @@ function build(){
   }
   $("city").onchange=e=>show(e.target.value);
   if(window.L){
-    map=L.map("map",{scrollWheelZoom:false,zoomSnap:.25});
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:12,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
-    map.fitBounds(data.cities.map(c=>[c.lat,c.lon]),{padding:[28,28]});
+    map=L.map("map",{scrollWheelZoom:false,maxZoom:8,zoomSnap:.25});
+    L.tileLayer("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg",{maxZoom:8,attribution:'Imagery: <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>'}).addTo(map);
+    map.fitBounds(data.cities.map(c=>[c.lat,c.lon]),{paddingTopLeft:[56,36],paddingBottomRight:[70,40]});
     for(const c of data.cities){
-      const l=level(c.tomorrow.aqi),e=document.createElement("div");e.textContent=c.tomorrow.aqi;
+      const l=level(c.tomorrow.aqi),e=document.createElement("div");e.textContent=c.tomorrow.aqi;const nm=el("span",c.name,e);nm.className=LEFT.has(c.id)?"nm left":"nm";
       const m=L.marker([c.lat,c.lon],{title:`${c.name}: ${c.tomorrow.aqi}, ${l[1]}`,alt:c.name,icon:L.divIcon({className:"pin",html:e,iconSize:[32,32],iconAnchor:[16-(NUDGE[c.id]||[0])[0],16-(NUDGE[c.id]||[0,0])[1]]})}).addTo(map);
       m.getElement().style.background=l[2];m.getElement().style.color=l[3];
       m.on("click",()=>show(c.id));pins[c.id]=m;

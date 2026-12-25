@@ -21,6 +21,8 @@ Predicts the air quality index (US AQI) 24 hours ahead for 10 Pakistani cities.
    Models and predictions are kept in a private S3 bucket. AWS refreshes the predictions every hour.
 10. **Safe deployment:** GitHub logs in to AWS with a short-lived token (OIDC), so no AWS password
    is stored. After each deployment the live website is tested automatically.
+11. **Newest reading:** today's error of the model corrects the next few hours and then fades
+   (`smog/calibrate.py`). How fast it fades is learned on validation data and tested on unseen data.
 
 ## Status
 - [x] Part 1: data, parallel training, tests, daily automation

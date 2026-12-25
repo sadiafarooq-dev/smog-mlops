@@ -39,8 +39,13 @@ def read(key):
 
 def load_model(city):
     # These files come only from our own private bucket.
+    try:
+        calibration = json.loads(read(f"models/{city}.calibration.json"))
+    except Exception as e:  # not there until the first training after this update
+        print("no calibration for", city, type(e).__name__)
+        calibration = None
     return (joblib.load(io.BytesIO(read(f"models/{city}.joblib"))),
-            json.loads(read(f"models/{city}.json")))
+            json.loads(read(f"models/{city}.json")), calibration)
 
 
 def age(data):

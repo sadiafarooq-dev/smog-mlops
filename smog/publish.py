@@ -7,6 +7,8 @@ out = Path("release")
 out.mkdir(exist_ok=True)
 for f in sorted(Path("artifacts").rglob("metrics.json")):
     r = json.loads(f.read_text())
+    # Sent every day, also when the old model stays live.
+    (out / f"{r['city']}.calibration.json").write_text(json.dumps(r["calibration"]))
     if r["promoted"]:
         shutil.copy(f.parent / "model.joblib", out / f"{r['city']}.joblib")
         shutil.copy(f, out / f"{r['city']}.json")
