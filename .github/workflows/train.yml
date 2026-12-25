@@ -24,7 +24,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
 
-  # DISTRIBUTED: each city gets its own cloud machine.
+  # DISTRIBUTED: 10 cloud machines share 30 cities, 3 cities each.
   # PARALLEL: each machine trains models on all its CPUs.
   train:
     needs: test
@@ -33,21 +33,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        city: [lahore, karachi, islamabad, faisalabad, multan,
-               peshawar, quetta, sialkot, gujranwala, hyderabad]
+        machine: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.13", cache: pip }
       - run: pip install -r requirements.txt
-      - name: Get the model that is live today
+      - name: Get the models that are live today
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p champion
           if gh release view production > /dev/null 2>&1; then
-            gh release download production --pattern "${{ matrix.city }}.joblib" \
-              --output champion/model.joblib || echo "No live model for this city yet"
+            gh release download production --pattern "*.joblib" --dir champion
           else
             echo "No live models yet"
           fi
@@ -55,10 +53,10 @@ jobs:
         env:
           DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-        run: python -m smog.train --city ${{ matrix.city }} --champion champion
+        run: python -m smog.train --machine ${{ matrix.machine }} --machines 10
       - uses: actions/upload-artifact@v7
         with:
-          name: model-${{ matrix.city }}
+          name: model-machine-${{ matrix.machine }}
           path: artifacts/
           retention-days: 7
 
@@ -102,14 +100,16 @@ jobs:
           path: artifacts/benchmark/
           retention-days: 30
 
-  # SPEED TEST 2: the same work on 1, 2, 5 and 10 machines.
+  # SPEED TEST 2: the same work on 1, 2, 5 and 10 machines, three times.
   scaling:
     needs: [test, train]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
+        trial: [1, 2, 3]
         part: ["1 0", "2 0", "2 1", "5 0", "5 1", "5 2", "5 3", "5 4",
                "10 0", "10 1", "10 2", "10 3", "10 4",
                "10 5", "10 6", "10 7", "10 8", "10 9"]
@@ -121,17 +121,19 @@ jobs:
       - run: pip install -r requirements.txt
       - run: |
           set -- ${{ matrix.part }}
-          python -m smog.scaling run --machines "$1" --index "$2"
+          python -m smog.scaling run --machines "$1" --index "$2" --trial ${{ matrix.trial }}
           echo "PART=$1-$2" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
-          name: scaling-${{ env.PART }}
+          name: scaling-${{ matrix.trial }}-${{ env.PART }}
           path: artifacts/scaling/
           retention-days: 1
 
   scaling-report:
-    needs: scaling
+    needs: [scaling, benchmark]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -139,7 +141,13 @@ jobs:
       - run: pip install -r requirements.txt
       - uses: actions/download-artifact@v8
         with: { pattern: scaling-*, path: artifacts }
+      - uses: actions/download-artifact@v8
+        with: { name: speedup-graph, path: artifacts/benchmark }
       - run: python -m smog.scaling report >> "$GITHUB_STEP_SUMMARY"
+      - name: Show the results on the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload production artifacts/scaling/speedtests.json --clobber
       - uses: actions/upload-artifact@v7
         with:
           name: machines-graph
