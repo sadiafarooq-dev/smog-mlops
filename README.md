@@ -17,11 +17,15 @@ Predicts the air quality index (US AQI) 24 hours ahead for 10 Pakistani cities.
 8. **Speed tests:** `smog/benchmark.py` measures 1, 2 and 4 workers on one machine.
    `smog/scaling.py` measures 1, 2, 5 and 10 machines. Both use made-up data of the
    same size, because they measure time, not accuracy.
+9. **Live website on AWS:** a container on AWS Lambda serves the website and the API (`app/`).
+   Models and predictions are kept in a private S3 bucket. AWS refreshes the predictions every hour.
+10. **Safe deployment:** GitHub logs in to AWS with a short-lived token (OIDC), so no AWS password
+   is stored. After each deployment the live website is tested automatically.
 
 ## Status
 - [x] Part 1: data, parallel training, tests, daily automation
 - [x] Part 2: forecasts, more models, experiment tracking, quality gate, multi-machine test
-- [ ] Part 3: prediction API and dashboard on AWS
+- [x] Part 3: prediction API and dashboard on AWS
 - [ ] Part 4: drift monitoring
 
 ## Run
@@ -30,4 +34,5 @@ Predicts the air quality index (US AQI) 24 hours ahead for 10 Pakistani cities.
     python -m smog.train --city lahore
 
 Data: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), using CAMS air quality data.
-These are model estimates, not readings from official ground stations.
+These are model estimates, not readings from official ground stations. The models learn to
+predict the CAMS estimate, so errors in CAMS itself are not measured here.

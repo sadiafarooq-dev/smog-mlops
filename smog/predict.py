@@ -1,0 +1,87 @@
+"""Make live predictions with the models that passed the quality gate."""
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import requests
+
+from smog.config import AIR_VARS, CITIES, HORIZON, TARGET, WEATHER_VARS
+from smog.data import AIR_URL, make_features
+
+LIVE_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+
+
+def _all_cities(url, variables, past_days, forecast_days):
+    """One request for all cities, so we stay far below the free limits."""
+    r = requests.get(url, timeout=20, params={
+        "latitude": ",".join(str(c[0]) for c in CITIES.values()),
+        "longitude": ",".join(str(c[1]) for c in CITIES.values()),
+        "hourly": ",".join(variables), "timezone": "GMT",
+        "past_days": past_days, "forecast_days": forecast_days})
+    r.raise_for_status()
+    out = {}
+    for city, item in zip(CITIES, r.json(), strict=True):
+        df = pd.DataFrame(item["hourly"])
+        df["time"] = pd.to_datetime(df["time"])
+        out[city] = df.set_index("time").astype(float)
+    return out
+
+
+def live_data():
+    air = _all_cities(AIR_URL, AIR_VARS, 7, 1)
+    weather = _all_cities(LIVE_WEATHER_URL, WEATHER_VARS, 7, 3)
+    result = {}
+    for city in CITIES:
+        w = weather[city]
+        fc = w.rename(columns={v: f"fc_{v}" for v in WEATHER_VARS})
+        result[city] = w.join(fc).join(air[city])
+    return result
+
+
+def predict_city(city, df, bundle, report, now=None):
+    """Forecast every one of the next 24 hours, and keep the last 48 for the chart."""
+    now = pd.Timestamp(now or datetime.now(timezone.utc).replace(tzinfo=None)).floor("h")
+    known = df.loc[:now, TARGET].dropna()
+    if known.empty or now - known.index[-1] > pd.Timedelta(hours=6):
+        raise ValueError("no recent air data")
+    now = known.index[-1]
+
+    X = make_features(df)
+    X = X.loc[now - pd.Timedelta(hours=HORIZON - 1): now, bundle["features"]].ffill()
+    if len(X) != HORIZON or X.isna().any().any():
+        raise ValueError("some inputs are missing")
+    # The row for hour t predicts hour t + 24.
+    values = np.clip(bundle["model"].predict(X), 0, 500).round().astype(int).tolist()
+    times = [(t + pd.Timedelta(hours=HORIZON)).isoformat() + "Z" for t in X.index]
+    past = known.tail(48)
+    peak = int(np.argmax(values))
+    lat, lon = CITIES[city]
+    base, test = report["baseline_test"]["rmse"], report["test"]["rmse"]
+    return {
+        "id": city, "name": city.title(), "lat": lat, "lon": lon,
+        "now": {"time": now.isoformat() + "Z", "aqi": int(round(known.iloc[-1]))},
+        "tomorrow": {"time": times[-1], "aqi": values[-1]},
+        "peak": {"time": times[peak], "aqi": values[peak]},
+        "past": {"times": [t.isoformat() + "Z" for t in past.index],
+                 "aqi": past.round().astype(int).tolist()},
+        "forecast": {"times": times, "aqi": values},
+        "model": {"name": report["best_model"], "typical_error": round(test),
+                  "better_than_guess_percent": round(100 * (1 - test / base)),
+                  "trained_at": report["trained_at"], "trained_until": report["data_to"]},
+    }
+
+
+def predict_all(data, load_model, now=None):
+    """A problem in one city must not take down the other nine."""
+    cities, problems = [], {}
+    for city in CITIES:
+        try:
+            bundle, report = load_model(city)
+            cities.append(predict_city(city, data[city], bundle, report, now))
+        except Exception as e:
+            problems[city] = f"{type(e).__name__}: {e}"
+            print("could not predict", city, problems[city])
+    if not cities:
+        raise RuntimeError(f"no city could be predicted: {problems}")
+    return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "cities": cities, "problems": problems}
