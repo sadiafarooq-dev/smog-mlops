@@ -1,0 +1,78 @@
+name: Real air sensors and crash test
+
+on:
+  workflow_dispatch:        # the button: everything, with the crash test on 15 machines
+  schedule:
+    - cron: "41 2 * * *"    # every day, 7:41 AM Pakistan time: new sensor data, new model
+
+permissions:
+  contents: read
+  id-token: write           # logs in to AWS without a password
+
+concurrency:
+  group: real-air
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests/test_real.py tests/test_cluster.py
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - run: python -m smog.realtrain
+
+  # 5 machines share more than 100 real tasks through one queue.
+  # In two of the four rounds, machine 5 is killed while it is working.
+  crash-test:
+    needs: train
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
+        machine: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - run: python -m smog.cluster run --machine ${{ matrix.machine }} --machines 5 --trial ${{ matrix.trial }}
+      - if: matrix.machine == 0
+        uses: actions/upload-artifact@v7
+        with:
+          name: crash-test-${{ matrix.trial }}
+          path: artifacts/cluster/
+          retention-days: 30
+
+  crash-report:
+    needs: crash-test
+    if: ${{ !cancelled() && needs.crash-test.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with: { pattern: crash-test-*, path: artifacts }
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - run: python -m smog.cluster report >> "$GITHUB_STEP_SUMMARY"
