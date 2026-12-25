@@ -1,0 +1,69 @@
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", "aws/deploy.sh", "smog/config.py", "smog/data.py",
+            "smog/predict.py", ".github/workflows/deploy.yml"]
+  workflow_run:               # after every training run, send the live models to AWS
+    workflows: ["Train smog models"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write             # lets GitHub log in to AWS without a password
+
+concurrency:
+  group: deploy
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  models:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - name: Copy the live models to AWS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download production --repo "$GITHUB_REPOSITORY" --dir models
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          aws s3 cp models "s3://smog-mlops-$ACCOUNT/models/" --recursive
+
+  website:
+    needs: models
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+      - name: Build the image and send it to AWS
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          IMAGE="$REGISTRY/smog-forecast:${GITHUB_SHA::12}-$GITHUB_RUN_NUMBER"
+          docker build --platform linux/amd64 --provenance=false -f app/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - id: deploy
+        run: bash aws/deploy.sh "$IMAGE"
+      - name: Check that the live website works
+        run: |
+          URL="${{ steps.deploy.outputs.url }}"
+          curl -fsS --retry 8 --retry-delay 10 --retry-all-errors --max-time 70 "${URL}api/forecast" > /dev/null
+          curl -fsS --max-time 30 "$URL" | grep -q "Pakistan"
+          HEALTH=$(curl -fsS --max-time 30 "${URL}api/health")
+          echo "$HEALTH"
+          { echo "## Your website is live"; echo; echo "**$URL**"; echo; echo "Health: \`$HEALTH\`"; } >> "$GITHUB_STEP_SUMMARY"
