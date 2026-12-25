@@ -11,7 +11,7 @@ from smog.config import (AIR_VARS, AQI_MAX, CITIES, HORIZON, TARGET, WEATHER_VAR
 from smog.data import AIR_URL, make_features
 from smog.explain import for_website
 
-VERSION = 3  # change this when the format of the predictions changes
+VERSION = 4  # change this when the format of the predictions changes
 LIVE_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
 

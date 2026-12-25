@@ -3,7 +3,8 @@
     /                 the website
     /api/forecast     predictions for all cities (JSON)
     /api/monitoring   old forecasts compared with what really happened
-    /api/lab          timeline of the parallel training, and the speed tests
+    /api/lab          timeline of the parallel training, the speed tests, the crash test
+    /api/evidence     how good the forecasts are against real sensors
     /api/health       is everything working?
 Every hour AWS also calls this function to refresh and save everything.
 """
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import joblib
 
-from smog import monitor
+from smog import monitor, realserve
 from smog.predict import VERSION, live_data, predict_all
 
 BUCKET = os.environ.get("BUCKET", "")
@@ -31,7 +32,8 @@ FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css
          "/app.js": ("app.js", "text/javascript"), "/text.js": ("text.js", "text/javascript")}
 PAGES = {path: ((HERE / name).read_text(encoding="utf-8"), kind)
          for path, (name, kind) in FILES.items()}
-_memory = {"data": None, "tried_at": 0.0, "lab": None, "lab_at": 0.0}
+_memory = {"data": None, "tried_at": 0.0, "lab": None, "lab_at": 0.0,
+           "real": (None, None)}
 _s3 = None
 
 
@@ -82,9 +84,29 @@ def check_old_forecasts(data):
     write(REPORT, monitor.report(records, data))
 
 
+def load_real(version):
+    if _memory["real"][0] != version:
+        _memory["real"] = version, joblib.load(io.BytesIO(read(f"models/real/{version}.joblib")))
+    return _memory["real"][1]
+
+
+def add_real_sensors(data, weather):
+    """What will the real sensors on the ground show? The site still works without them."""
+    try:
+        real = realserve.refresh(weather, read, write, load_real)
+    except Exception as e:
+        print("no real sensors this time:", type(e).__name__, e)
+        real = {"cities": {}, "info": None}
+    data["real"] = real["info"]
+    for c in data["cities"]:
+        c["real"] = real["cities"].get(c["id"])
+
+
 def refresh():
     _memory["tried_at"] = time.time()
-    data = predict_all(live_data(), load_model)
+    weather = live_data()
+    data = predict_all(weather, load_model)
+    add_real_sensors(data, weather)
     write(LATEST, data)
     write(history_key(monitor.key(datetime.now(timezone.utc))),
           {"generated_at": data["generated_at"],
@@ -136,12 +158,19 @@ def get_lab():
             return json.loads(read(f"models/{name}"))
         except Exception:
             return None
-    with ThreadPoolExecutor(2) as pool:
-        timeline, tests = pool.map(load, ["lab.json", "speedtests.json"])
+    with ThreadPoolExecutor(3) as pool:
+        timeline, tests, crash = pool.map(load, ["lab.json", "speedtests.json", "cluster.json"])
     # Until the speed tests run again, show the results measured on 25 December 2026.
     tests = tests or json.loads((HERE / "speedtests.json").read_text())
-    _memory.update(lab={"timeline": timeline, "speedtests": tests}, lab_at=time.time())
+    _memory.update(lab={"timeline": timeline, "speedtests": tests, "crash": crash}, lab_at=time.time())
     return _memory["lab"]
+
+
+def get_evidence():
+    try:
+        return read("models/evidence.json").decode()
+    except Exception:  # until the test runs on GitHub: the results of 25 December 2026
+        return (HERE / "evidence.json").read_text()
 
 
 def reply(status, body, kind="application/json", cache=60):
@@ -173,6 +202,8 @@ def handler(event, context):
             return reply(200, read(REPORT).decode())
         if path == "/api/lab":
             return reply(200, json.dumps(get_lab()))
+        if path == "/api/evidence":
+            return reply(200, get_evidence())
     except Exception as e:
         print("error:", path, type(e).__name__, e)
         return reply(503, json.dumps({"error": "Not ready yet. Try again in a few minutes."}), cache=0)

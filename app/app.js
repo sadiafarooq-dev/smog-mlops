@@ -17,7 +17,7 @@ function hour(x){
 }
 const day=x=>new Date(x).toLocaleDateString(lang==="ur"?"ur-PK-u-nu-latn":"en-GB",{timeZone:"Asia/Karachi",weekday:"long"});
 const shortDay=x=>lang==="ur"?day(x):day(x).slice(0,3);
-const PAGES=["monitoring","lab"];
+const PAGES=["monitoring","sensors","lab"];
 const cache={};
 const load=p=>cache[p]??=fetch(p).then(r=>{if(!r.ok)throw Error(p+" "+r.status);return r.json()}).catch(e=>{delete cache[p];throw e});
 let data,map,pins={},current,who=0,all=false,machine=0;
@@ -64,6 +64,9 @@ function timeTicks(a,b,W){
 }
 
 /* ---------- forecast page ---------- */
+const real=c=>c.real&&c.real.source!=="none"?c.real:null;   // forecast from real sensors, when there is one
+const main=c=>real(c)?real(c).aqi:c.tomorrow.aqi;           // the number we show first
+const num500=v=>v>=500?'<bdi dir="ltr">500+</bdi>':v;
 const errOf=(c,i)=>(c.forecast.error||[])[i]??c.model.typical_error;
 function drawForecast(c){
   const past=c.past.times.map((x,i)=>({x:+new Date(x),y:c.past.aqi[i]})),fut=c.forecast.times.map((x,i)=>({x:+new Date(x),y:c.forecast.aqi[i]}));
@@ -90,12 +93,13 @@ function drawOut(c){
   const f=c.forecast.times.map((x,i)=>({x:+new Date(x),v:c.forecast.aqi[i]}));
   let best=null;
   for(let i=0;i+1<f.length;i++){const h=pkHour(f[i].x);if(h<6||h>20)continue;const v=(f[i].v+f[i+1].v)/2;if(!best||v<best.v)best={i,v}}
-  $("strip").innerHTML=`<div class="cells">${f.map((p,i)=>`<i class="${best&&(i===best.i||i===best.i+1)?"best":""}" style="background:${COLORS[level(p.v)][0]}" title="${esc(shortDay(p.x)+" "+hour(p.x)+": "+p.v)}"></i>`).join("")}</div><div class="hours"><span>${esc(hour(f[0].x))}</span><span>${esc(hour(f[11].x))}</span><span>${esc(hour(f[23].x))}</span></div>`;
+  const lo=Math.min(...f.map(p=>p.v)),hi=Math.max(...f.map(p=>p.v)),shade=v=>real(c)?`hsl(203 42% ${Math.round(84-54*(v-lo)/Math.max(1,hi-lo))}%)`:COLORS[level(v)][0];   // darker = dirtier than the other hours
+  $("strip").innerHTML=`<div class="cells">${f.map((p,i)=>`<i class="${best&&(i===best.i||i===best.i+1)?"best":""}" style="background:${shade(p.v)}" title="${esc(shortDay(p.x)+" "+hour(p.x)+": "+p.v)}"></i>`).join("")}</div><div class="hours"><span>${esc(hour(f[0].x))}</span><span>${esc(hour(f[11].x))}</span><span>${esc(hour(f[23].x))}</span></div>`;
   const out=$("out");out.innerHTML="";if(!best)return;
-  const l=level(Math.round(best.v)),tip=who===0?[0,0,1,2,3,4][l]:[0,1,2,3,4,4][l];
+  const r=real(c),l=r?level(r.aqi):level(Math.round(best.v)),tip=who===0?[0,0,1,2,3,4][l]:[0,1,2,3,4,4][l];
   const add=(tag,x)=>{const e=document.createElement(tag);e.textContent=x;out.append(e)};
   add("strong",t("best",{from:hour(f[best.i].x),to:hour(f[best.i].x+2*HOUR)}));
-  add("p",t("bestAvg",{v:Math.round(best.v),level:lang==="en"?t("l"+l).toLowerCase():t("l"+l)})+" "+t("o"+tip));
+  add("p",(r?t("bestReal"):t("bestAvg",{v:Math.round(best.v),level:lang==="en"?t("l"+l).toLowerCase():t("l"+l)}))+" "+t("o"+tip));
   if(who===2)add("p",t("asthma"));
   if((who===0||who===4)&&l>=2)add("p",t("mask"));
   const n=document.createElement("p");n.className="note";n.textContent=t("onlyDay");out.append(n);
@@ -111,35 +115,40 @@ function drawMap(){
   map.fitBounds(data.cities.map(c=>[c.lat,c.lon]),small?{paddingTopLeft:[24,24],paddingBottomRight:[76,24]}:{padding:[50,34]});
   pins={};
   for(const c of data.cities){
-    const l=level(c.tomorrow.aqi),e=document.createElement("div"),n=NUDGE[c.id]||[0,0],k=small?.6:1;
-    if(!small)e.textContent=show500(c.tomorrow.aqi);
+    const l=level(main(c)),e=document.createElement("div"),n=NUDGE[c.id]||[0,0],k=small?.6:1;
+    if(!small)e.innerHTML=num500(main(c));
     if(LABELS[c.id]&&!(small&&c.id==="gwadar")){const s=document.createElement("span");s.className="nm"+(LABELS[c.id]==="left"?" left":"");s.textContent=cityName(c.id);if(small){s.style.top="-1px";s.style[LABELS[c.id]==="left"?"insetInlineEnd":"insetInlineStart"]="24px"}e.append(s)}
-    const m=L.marker([c.lat,c.lon],{title:`${cityName(c.id)}: ${show500(c.tomorrow.aqi)}, ${t("l"+l)}`,alt:cityName(c.id),icon:L.divIcon({className:"pin",html:e,iconSize:[size,size],iconAnchor:[size/2-n[0]*k,size/2-n[1]*k]})}).addTo(map);
+    const m=L.marker([c.lat,c.lon],{title:`${cityName(c.id)}: ${show500(main(c))}, ${t("l"+l)}`,alt:cityName(c.id),icon:L.divIcon({className:"pin",html:e,iconSize:[size,size],iconAnchor:[size/2-n[0]*k,size/2-n[1]*k]})}).addTo(map);
     m.getElement().style.background=COLORS[l][0];m.getElement().style.color=COLORS[l][1];
     m.on("click",()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})});pins[c.id]=m;
   }
 }
 function drawTable(){
-  const rows=[...data.cities].sort((a,b)=>b.tomorrow.aqi-a.tomorrow.aqi),body=$("rows");body.innerHTML="";
+  const rows=[...data.cities].sort((a,b)=>main(b)-main(a)),body=$("rows");body.innerHTML="";
   const td=(r,x)=>{const e=document.createElement("td");if(x!=null)e.textContent=x;r.append(e);return e};
   for(const c of all?rows:rows.slice(0,10)){
-    const r=document.createElement("tr"),b=document.createElement("button"),l=level(c.tomorrow.aqi),d=document.createElement("span");
+    const r=document.createElement("tr"),b=document.createElement("button"),l=level(main(c)),d=document.createElement("span"),R=real(c),v=document.createElement("span");
     r.dataset.id=c.id;b.type="button";b.textContent=cityName(c.id);b.onclick=()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})};
-    td(r).append(b);td(r,show500(c.now.aqi));d.className="dot";d.style.background=COLORS[l][0];
-    td(r).append(d,`${show500(c.tomorrow.aqi)}${lang==="en"?", "+t("l"+l).toLowerCase():"، "+t("l"+l)}`);
-    td(r,t("at",{v:show500(c.peak.aqi),hour:hour(c.peak.time)}));td(r,"± "+c.model.typical_error);td(r,c.model.better_than_guess_percent+"%");
+    td(r).append(b);d.className="dot";d.style.background=COLORS[l][0];
+    v.innerHTML=num500(main(c));td(r).append(d,v,lang==="en"?", "+t("l"+l).toLowerCase():"، "+t("l"+l));
+    td(r,R?R.pm:"–");td(r,R?t("range2",R):"–");td(r,R?source(c):t("srcNone"));
     r.classList.toggle("on",c.id===current);body.append(r);
   }
   $("more").textContent=all?t("showLess"):t("showAll",{n:rows.length});$("more").hidden=rows.length<=10;
 }
+function source(c){
+  const r=real(c);
+  return r.source==="own"?t(r.sensors===1?"src1":r.sensors?"srcOwn":"srcOwnFew",{n:r.sensors}):t("srcNear",{city:cityName(r.nearest),km:r.km});
+}
 function show(id){
-  const c=data.cities.find(c=>c.id===id)||[...data.cities].sort((a,b)=>b.tomorrow.aqi-a.tomorrow.aqi)[0],l=level(c.tomorrow.aqi),pl=level(c.peak.aqi);
+  const c=data.cities.find(c=>c.id===id)||[...data.cities].sort((a,b)=>main(b)-main(a))[0],R=real(c),l=level(main(c)),pl=level(c.peak.aqi);
   current=c.id;$("city").value=c.id;$("othername").textContent=lang==="en"?URDU[c.id]:c.name;$("othername").lang=lang==="en"?"ur":"en";
-  $("aqi").textContent=show500(c.tomorrow.aqi);$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
-  $("when").textContent=t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:show500(c.now.aqi)});$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
-  const w=$("worst");w.hidden=pl<=l;
-  if(pl>l){w.textContent=t("worse",{v:show500(c.peak.aqi),level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}
-  $("haze").setAttribute("opacity",Math.min(.93,Math.max(0,(c.tomorrow.aqi-30)/300)).toFixed(2));
+  $("aqi").innerHTML=num500(main(c));$("chart-real").hidden=!R;$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
+  $("when").textContent=R?t("realWhen",{day:day(R.time),hour:hour(R.time)}):t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:show500(c.now.aqi)});
+  $("real").textContent=R?t("realPm",R)+" "+(R.today!=null?t("realToday",R)+" ":"")+source(c)+".":data.real?t("realNone"):"";$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
+  const w=$("worst");w.hidden=!!R||pl<=l;   // with real sensors, the average already leads
+  if(!R&&pl>l){w.textContent=t("worse",{v:show500(c.peak.aqi),level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}
+  $("haze").setAttribute("opacity",Math.min(.93,Math.max(0,(main(c)-30)/300)).toFixed(2));
   $("chart-title").textContent=t("chartTitle",{city:cityName(c.id)});
   drawForecast(c);drawWhy(c);drawOut(c);
   document.querySelectorAll("#rows tr").forEach(r=>r.classList.toggle("on",r.dataset.id===c.id));
@@ -190,7 +199,45 @@ async function monitoringPage(){
   };$("m-city").onchange=e=>{mCity=e.target.value;draw()};draw()}
 }
 
+/* ---------- real sensors page ---------- */
+const bars=(rows,unit="")=>{const top=Math.max(...rows.map(r=>r[1]));return `<div class="bars">${rows.map(([n,v,on])=>`<div class="${on?"on":""}"><span>${esc(n)}</span><i style="width:${(v/top*100).toFixed(1)}%"></i><b>${unit?v+unit:v.toFixed(1)}</b></div>`).join("")}</div>`};
+async function sensorsPage(){
+  const box=$("sensors");let e,live=null;
+  try{e=await load("/api/evidence")}catch(x){return failed(box)}
+  try{live=(await load("/api/forecast")).real}catch(x){}
+  const o=e.own,h=e.hidden,less=(a,b)=>Math.round(100*(1-a/b)),wins=o.cities.filter(c=>c.said<c.today).length;
+  const date=x=>new Date(x+":00:00Z").toLocaleDateString(lang==="ur"?"ur-PK-u-nu-latn":"en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
+  let s=section(`<h2 class="top">${esc(t("eTitle"))}</h2><p class="lead">${esc(t("eSub"))}</p><div class="numbers"><div><b>${less(o.error.said,o.error.satellite)}%</b>${esc(t("eLessSat"))}</div><div><b>${less(o.error.said,o.error.today)}%</b>${esc(t("eLessToday"))}</div><div><b>${wins} / ${o.cities.length}</b>${esc(t("eWins"))}</div><div><b>${o.range.inside_percent}%</b>${esc(t("eInside"))}</div></div><p class="note">${esc(t("eHow",{n:o.forecasts.toLocaleString("en"),from:date(o.from),to:date(o.to)}))}</p>`);
+  s+=section(`<div class="pair"><div><h3>${esc(t("eOwn"))}</h3><p class="sub">${esc(t("eErr"))}</p>${bars([[t("eOurs"),o.error.said,1],[t("eToday"),o.error.today],[t("eNear"),o.error.nearby],[t("eSat"),o.error.satellite]])}</div><div><h3>${esc(t("eHid"))}</h3><p class="sub">${esc(t("eHidSub"))}</p>${bars([[t("eOurs"),h.error.said,1],[t("eNear"),h.error.nearby],[t("eSat"),h.error.satellite]])}</div></div>`);
+  s+=section(`<h2>${esc(t("eSmog"))}</h2><p class="sub">${esc(t("eSmogSub"))}</p>${bars([[t("eOurs"),o.smog.said.caught,1],[t("eToday"),o.smog.today.caught],[t("eSat"),o.smog.satellite.caught]],"%")}<p class="note">${esc(t("eFalse",{a:o.smog.said.false_alarms,b:o.smog.today.false_alarms,c:o.smog.satellite.false_alarms}))}</p>`);
+  const L=live&&live.score;
+  s+=section(`<h2>${esc(t("eLive"))}</h2><p class="sub">${esc(t("eLiveSub"))}</p>${L&&L.checked?`<div class="numbers"><div><b>${L.checked}</b>${esc(t("eChecked"))}</div><div><b>${L.error}</b>${esc(t("eLiveErr"))}</div><div><b>${L.same}</b>${esc(t("eLiveSame"))}</div><div><b>${L.inside_percent}%</b>${esc(t("eInside"))}</div></div>`:`<div class="status">${esc(t("eLiveWait"))}</div>`}${live?`<p class="note">${esc(t(live.rolled_back?"eRolled":"eVersion",{v:live.version,n:live.sensors}))}</p>`:""}`);
+  s+=section(`<h2>${esc(t("eCities"))}</h2><div class="scroll"><table><thead><tr>${["city","eN","eOurs","eToday","eSat"].map(k=>`<th>${esc(t(k))}</th>`).join("")}</tr></thead><tbody>${[...o.cities].sort((a,b)=>b.forecasts-a.forecasts).map(c=>`<tr><td><strong>${esc(cityName(c.id))}</strong></td><td>${c.forecasts}</td><td>${c.said.toFixed(1)}</td><td>${c.today.toFixed(1)}</td><td>${c.satellite.toFixed(1)}</td></tr>`).join("")}</tbody></table></div><p class="note">${esc(t("eLimits"))}</p><p class="note">${esc(t("eCredit"))}</p>`);
+  box.innerHTML=s;
+}
+
 /* ---------- parallel lab ---------- */
+let crashMode="queue_crash";
+function drawCrash(C){
+  const m=C.modes[crashMode],end=Math.max(...m.timeline.map(x=>x[4]),m.crash?m.crash.at:0),rows=[];
+  for(let a=0;a<C.machines;a++)for(let w=0;w<C.workers;w++){
+    const dead=m.crash&&m.crash.machine===a;
+    const blocks=m.timeline.filter(x=>x[0]===a&&x[1]===w).map(x=>({a:x[3],b:x[4],color:x[5]?"#f2a600":"#1d5f8a",tip:`${x[2].split("|").slice(0,-1).map(p=>p==="own"?t("cOwn"):p==="hidden"?t("cHidden"):cityName(p)).join(", ")}: ${(x[4]-x[3]).toFixed(1)} s${x[5]?" ("+t("cSaved")+")":""}`}));
+    if(dead){for(const x of m.crash.blocks)if(x[1]===w)blocks.push({a:x[3],b:m.crash.at,color:"#d90000",tip:t("cLost")});blocks.push({a:m.crash.at,b:end,color:"#d5dcdf",tip:t("cDead")})}
+    rows.push({name:w?"":t("machine",{n:a+1}),blocks});
+  }
+  gantt($("c-chart"),rows,end,{rh:18,gap:2,label:t("cTitle")});
+  document.querySelectorAll("#c-modes button").forEach(b=>b.setAttribute("aria-checked",b.dataset.m===crashMode));
+}
+function crashSection(C){
+  if(!C)return section(`<h2>${esc(t("cTitle"))}</h2><p class="lead">${esc(t("cSub",{n:5}))}</p><div class="status">${esc(t("cNone"))}</div>`);
+  const q=C.modes.queue_crash,f=C.modes.fixed_crash,names=Object.keys(C.modes);
+  return section(`<h2>${esc(t("cTitle"))}</h2><p class="lead">${esc(t("cSub",{n:C.machines}))}</p><div class="numbers"><div><b>${q.finished} / ${C.tasks}</b>${esc(t("cQueueDone"))}</div><div><b>${f.finished} / ${C.tasks}</b>${esc(t("cFixedDone"))}</div><div><b dir="auto">${esc(t("sec",{n:q.noticed_after??"–"}))}</b>${esc(t("cNoticed"))}</div><div><b dir="auto">${esc(t("sec",{n:q.recovered_after??"–"}))}</b>${esc(t("cRecovered"))}</div></div>
+  <div class="status ${C.same_answers?"good":"warning"}">${esc(t(C.same_answers?"cSame":"cNotSame"))}</div>
+  <div id="c-modes" class="choices" role="radiogroup">${names.map(n=>`<button type="button" role="radio" data-m="${n}">${esc(t("c_"+n))}</button>`).join("")}</div><div id="c-chart" class="chart"></div>
+  <div class="key"><span><i class="sq" style="background:#1d5f8a"></i>${esc(t("cTask"))}</span><span><i class="sq" style="background:#d90000"></i>${esc(t("cLost"))}</span><span><i class="sq" style="background:#f2a600"></i>${esc(t("cSaved"))}</span><span><i class="sq" style="background:#d5dcdf"></i>${esc(t("cDead"))}</span></div>
+  <div class="scroll"><table><thead><tr>${["cWay","cTime","cFinished","cWaiting"].map(k=>`<th>${esc(t(k))}</th>`).join("")}</tr></thead><tbody>${names.map(n=>`<tr><td><strong>${esc(t("c_"+n))}</strong></td><td>${esc(t("sec",{n:C.modes[n].seconds}))}</td><td>${C.modes[n].finished} / ${C.tasks}</td><td>${esc(t("sec",{n:C.modes[n].waiting}))}</td></tr>`).join("")}</tbody></table></div><p class="note">${esc(t("cNote",{t:C.trials,w:C.workers}))}</p>`);
+}
 const FAMILY={forest:"#257de0",neuralnet:"#f47230",boosting:"#00b894",extratrees:"#f2a600",ridge:"#ee7fac"};
 const family=m=>m.split("_")[0];
 function gantt(box,rows,x1,o){
@@ -200,7 +247,7 @@ function gantt(box,rows,x1,o){
   for(let v=0;v<=x1;v+=step)s+=`<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-24}" stroke="#c3ced3"/><text x="${x(v)}" y="${H-7}" text-anchor="middle" fill="#4b5e67">${v} s</text>`;
   rows.forEach((r,i)=>{
     const y=T+i*rh;s+=`<g ${o.pick?`class="lane" tabindex="0" role="button" aria-pressed="${r.on}" data-i="${r.id}"`:""}><rect x="0" y="${y}" width="${W}" height="${rh}" fill="${r.on?"#d3e0e5":"transparent"}"/><text x="4" y="${y+rh/2+4}" fill="#16262e" ${r.on?'font-weight="700"':""}>${esc(r.name)}</text>`;
-    r.blocks.forEach((b,j)=>{const w=Math.max(1.5,x(b.b)-x(b.a)-1);s+=`<rect data-r="${i}" data-b="${j}" x="${x(b.a)}" y="${y+4}" width="${w}" height="${rh-8}" rx="2" fill="${b.color}"/>`;if(b.text&&w>b.text.length*7+8)s+=`<text x="${x(b.a)+6}" y="${y+rh/2+4}" fill="#fff" pointer-events="none">${esc(b.text)}</text>`});
+    r.blocks.forEach((b,j)=>{const w=Math.max(1.5,x(b.b)-x(b.a)-1);s+=`<rect data-r="${i}" data-b="${j}" x="${x(b.a)}" y="${y+(o.gap||4)}" width="${w}" height="${rh-2*(o.gap||4)}" rx="${o.gap?1:2}" fill="${b.color}"/>`;if(b.text&&w>b.text.length*7+8)s+=`<text x="${x(b.a)+6}" y="${y+rh/2+4}" fill="#fff" pointer-events="none">${esc(b.text)}</text>`});
     s+="</g>";
   });
   box.innerHTML=s+`</svg><div class="tip"></div>`;
@@ -225,6 +272,7 @@ async function labPage(){
   }else h+=section(`<h2 class="top">${esc(t("lTitle"))}</h2><div class="status">${esc(t("lNone"))}</div>`);
   const tr=Math.min(...S.machines.map(m=>m.trials||1));
   h+=section(`<h2>${esc(t("lSpeed"))}</h2><p class="sub">${esc(t("lSpeedSub",{date:S.measured,c:S.cities,t:tr>1?t("tn",{n:tr}):t("t1")}))}</p><div class="pair"><div><h3>${esc(t("lMach"))}</h3><div id="s-mach" class="chart"></div><div class="key"><span><i style="border-color:#7d8f97;border-top-style:dashed"></i>${esc(t("ideal"))}</span><span><i style="border-color:#257de0"></i>${esc(t("measured"))}</span><span><i style="border-color:#b5532a"></i>${esc(t("withSetup"))}</span></div></div><div><h3>${esc(t("lWork"))}</h3><div id="s-work" class="chart"></div><div class="key"><span><i style="border-color:#7d8f97;border-top-style:dashed"></i>${esc(t("ideal"))}</span><span><i style="border-color:#257de0"></i>${esc(t("measured"))}</span></div></div></div>`);
+  h+=crashSection(d.crash);
   h+=section(`<h2>${esc(t("aTitle"))}</h2><p class="lead">${esc(t("aSub"))}</p><div class="sliders"><label>${esc(t("aSerial"))}: <output id="o-s"></output><input id="r-s" type="range" min="0" max="50" step="1" value="10"></label><label>${esc(t("aN"))}: <output id="o-n"></output><input id="r-n" type="range" min="1" max="100" step="1" value="10"></label></div><p class="big-out" id="a-out" aria-live="polite"></p><div id="a-chart" class="chart"></div><div class="key"><span><i style="border-color:#1d5f8a"></i>${esc(t("aLaw"))}</span><span><i class="sq" style="background:#f47230;border-radius:50%"></i>${esc(t("measured"))}</span></div><p class="note" dir="auto">${esc(t("aFormula"))}</p>`);
   box.innerHTML=h;
   if(T){
@@ -243,6 +291,7 @@ async function labPage(){
       blocks:[...m.cities.filter(c=>m.downloads[c]).map(c=>({a:m.downloads[c].started,b:m.downloads[c].ended,color:"#8fa3ac",tip:`${t("lDown")}, ${cityName(c)}: ${(m.downloads[c].ended-m.downloads[c].started).toFixed(1)} s`})),...m.cities.filter(c=>m.phases[c]).map(c=>({a:m.phases[c].started,b:m.phases[c].ended,color:"#1d5f8a",text:cityName(c),tip:`${cityName(c)}: ${(m.phases[c].ended-m.phases[c].started).toFixed(1)} s`}))]})),end,{rh:34,label:t("lAll"),pick:i=>{machine=i;drawAll();drawOne();$("g-all").querySelector(`[data-i="${i}"]`)?.focus({preventScroll:true})}});
     if(!T.machines.some(m=>m.machine===machine))machine=T.machines[0].machine;drawAll();drawOne();
   }
+  if(d.crash){document.querySelectorAll("#c-modes button").forEach(b=>b.onclick=()=>{crashMode=b.dataset.m;drawCrash(d.crash)});drawCrash(d.crash)}
   const sp=(id,rows,k,xn,extra)=>{const N=rows.at(-1)[k];plot($(id),{x0:0,x1:N,h:280,top:N,step:N>5?2:1,label:xn,xname:xn,ticks:rows.map(r=>({x:r[k],text:r[k]})),series:[{pts:[{x:0,y:0},{x:N,y:N}],color:"#7d8f97",dash:1},{pts:rows.map(r=>({x:r[k],y:r.speedup})),color:"#257de0",dots:1},...(extra?[{pts:rows.map(r=>({x:r[k],y:r.speedup_with_setup})),color:"#b5532a",dots:1}]:[])],tip:v=>{const r=rows.reduce((a,b)=>Math.abs(b[k]-v)<Math.abs(a[k]-v)?b:a);return `${xn} ${r[k]}: ${r.speedup}×${extra?` / ${r.speedup_with_setup}×`:""}`}})};
   sp("s-mach",S.machines,"machines",t("xMach"),true);if(S.workers.length)sp("s-work",S.workers,"workers",t("xWork"),false);
   const amdahl=()=>{
@@ -262,7 +311,7 @@ function route(){
   for(const p of ["forecast",...PAGES])$(p).hidden=p!==page;
   document.querySelectorAll("nav a").forEach(a=>{const on=a.dataset.page===page;a.classList.toggle("on",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
   if(page==="forecast")return forecastPage();
-  return page==="lab"?labPage():monitoringPage();
+  return page==="lab"?labPage():page==="sensors"?sensorsPage():monitoringPage();
 }
 function setLanguage(){
   document.documentElement.lang=lang;document.documentElement.dir=lang==="ur"?"rtl":"ltr";document.title=t("title");

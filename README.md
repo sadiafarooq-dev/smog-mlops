@@ -44,3 +44,30 @@ its answer, not what causes smog.
     pip install -r requirements.txt
     python -m pytest -q
     python -m smog.train --city lahore
+
+## Real sensors
+
+The satellite-based data misses much of the smog on the ground. `smog/realair.py` forecasts what the
+real PM2.5 sensors will show over the next 24 hours.
+
+| 34,403 past forecasts, 25 cities, July 2025 to December 2026 | Average error (RMSE, µg/m³) |
+|---|---|
+| Our model | **19.9** |
+| Same as today | 23.3 |
+| Satellite-based data (CAMS) | 47.8 |
+
+Each month was forecast by a model that learned only from earlier months. The likely range was built to
+hold 80% of real values and held 81%. For a city whose own sensors are hidden from the model, the error is
+31.5 (nearby average 35.0, CAMS 45.8). Most sensors are low-cost and small cities have only one or two.
+
+- `smog/realtrain.py` new readings and a new model every day. It goes live only if it beats "same as today".
+- `smog/realserve.py` live forecasts, checks against the sensors, and automatic rollback of a bad model.
+
+## Shared queue and crash test
+
+`smog/queue.py` is a work queue on S3: claim with a conditional write, heartbeat, take over from a silent
+machine, and save every result once. `smog/cluster.py` shares the tests above between 5 cloud machines and
+kills one of them on purpose. Run it with **Actions > Real air sensors and crash test > Run workflow**.
+
+Sensor data: Pakistan Air Quality Initiative (hawanama.org, CC BY 4.0), US embassy monitors through AirNow,
+OpenAQ, collected in the smog-replay archive (github.com/zulfkicar/smog-replay). Values are city medians.

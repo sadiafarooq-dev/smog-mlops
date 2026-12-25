@@ -14,7 +14,7 @@
 <body>
 <header class="wrap">
   <h1 data-t="title"></h1>
-  <nav><a href="#" data-page="forecast" data-t="navForecast"></a><a href="#monitoring" data-page="monitoring" data-t="navMonitor"></a><a href="#lab" data-page="lab" data-t="navLab"></a></nav>
+  <nav><a href="#" data-page="forecast" data-t="navForecast"></a><a href="#monitoring" data-page="monitoring" data-t="navMonitor"></a><a href="#sensors" data-page="sensors" data-t="navSensors"></a><a href="#lab" data-page="lab" data-t="navLab"></a></nav>
   <button id="lang" type="button" data-t="other"></button>
 </header>
 
@@ -29,7 +29,7 @@
     </svg>
     <div class="wrap">
       <div class="place"><select id="city"></select><span id="othername"></span></div>
-      <div class="big panel"><div id="aqi">–</div><div class="verdict"><span class="tag" id="tag"></span><p id="when"></p><p id="advice"></p></div></div>
+      <div class="big panel"><div id="aqi">–</div><div class="verdict"><span class="tag" id="tag"></span><p id="when"></p><p id="real"></p><p id="advice"></p></div></div>
       <p id="worst" hidden></p>
       <p id="dust" class="panel" hidden></p>
       <p id="updated" role="status" data-t="loading"></p>
@@ -37,7 +37,7 @@
   </section>
   <div class="wrap grid" id="content" hidden>
     <section class="wide">
-      <h2 id="chart-title"></h2><p class="sub" data-t="chartSub"></p>
+      <h2 id="chart-title"></h2><p class="sub" data-t="chartSub"></p><p class="sub" id="chart-real" data-t="chartReal" hidden></p>
       <div id="chart" class="chart"></div>
       <div class="key"><span><i></i><b data-t="past"></b></span><span><i class="f"></i><b data-t="future"></b></span><span><i class="b"></i><b data-t="band"></b></span></div>
     </section>
@@ -49,7 +49,7 @@
     <section class="wide"><h2 id="map-title"></h2><p class="sub" data-t="mapSub"></p><div id="map" dir="ltr"></div></section>
     <section class="wide">
       <h2 data-t="tableTitle"></h2>
-      <div class="scroll"><table><thead><tr><th data-t="city"></th><th data-t="now"></th><th data-t="tomorrow"></th><th data-t="worst"></th><th data-t="error"></th><th data-t="better"></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th data-t="city"></th><th data-t="thNext"></th><th data-t="thPm"></th><th data-t="thRange"></th><th data-t="thFrom"></th></tr></thead><tbody id="rows"></tbody></table></div>
       <button id="more" class="plain" type="button"></button>
     </section>
     <section class="wide"><h2 data-t="howTitle"></h2>
@@ -60,6 +60,7 @@
 </div>
 
 <div id="monitoring" class="page wrap" hidden></div>
+<div id="sensors" class="page wrap" hidden></div>
 <div id="lab" class="page wrap" hidden></div>
 
 <footer><div class="wrap"><span data-t="foot"></span> <a href="https://github.com/sadiafarooq-dev/smog-mlops" data-t="code"></a></div></footer>
