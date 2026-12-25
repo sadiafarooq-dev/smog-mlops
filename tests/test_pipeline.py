@@ -3,7 +3,7 @@ import pandas as pd
 
 from smog.config import HORIZON, TARGET
 from smog.data import fake_data, make_dataset, make_features
-from smog.train import split_by_time, train_city
+from smog.train import decide, split_by_time, train_city
 
 
 def test_target_is_exactly_24_hours_ahead():
@@ -17,7 +17,8 @@ def test_features_do_not_see_the_future():
     df = fake_data(30)
     t = df.index[400]
     changed = df.copy()
-    changed.loc[changed.index > t] = 9999
+    real = [c for c in df if not c.startswith("fc_")]  # forecasts are known in advance
+    changed.loc[changed.index > t, real] = 9999
     pd.testing.assert_series_equal(make_features(df).loc[t], make_features(changed).loc[t])
 
 
@@ -36,3 +37,28 @@ def test_training_saves_a_model_that_can_predict(tmp_path):
     X, _ = make_dataset(df)
     assert len(saved["model"].predict(X[saved["features"]].tail(3))) == 3
     assert report["test"]["rmse"] > 0
+
+
+def test_forecast_used_is_for_24_hours_ahead():
+    df = fake_data(30)
+    t = df.index[400]
+    row = make_features(df).loc[t]
+    assert row["tomorrow_wind_speed_10m"] == df["fc_wind_speed_10m"].loc[t + pd.Timedelta(hours=HORIZON)]
+
+
+def test_quality_gate():
+    assert decide(new=20, baseline=25, champion=None)[0]        # first good model
+    assert not decide(new=26, baseline=25, champion=None)[0]    # worse than guessing
+    assert decide(new=20, baseline=25, champion=22)[0]          # clearly better
+    assert not decide(new=21.99, baseline=25, champion=22)[0]   # too small to matter
+    assert not decide(new=23, baseline=25, champion=22)[0]      # worse
+
+
+def test_old_model_is_kept_when_new_one_is_not_better(tmp_path):
+    df = fake_data(60)
+    first = train_city("lahore", df, workers=2, out=tmp_path / "a")
+    assert first["champion_test"] is None
+    second = train_city("lahore", df, workers=2, out=tmp_path / "b",
+                        champion_dir=tmp_path / "a" / "lahore")
+    assert second["champion_test"] == second["test"]
+    assert not second["promoted"]

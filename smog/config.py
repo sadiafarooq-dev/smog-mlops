@@ -21,3 +21,6 @@ DELAY_DAYS = 7         # the weather archive is published a few days late
 AIR_VARS = ["us_aqi", "pm2_5", "pm10", "nitrogen_dioxide", "ozone"]
 WEATHER_VARS = ["temperature_2m", "relative_humidity_2m",
                 "wind_speed_10m", "surface_pressure", "precipitation"]
+
+# A new model must be at least this much better before it replaces the old one.
+MIN_IMPROVEMENT = 0.005   # 0.5%

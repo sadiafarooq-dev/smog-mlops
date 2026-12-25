@@ -11,6 +11,7 @@ from smog.config import (AIR_VARS, CITIES, DELAY_DAYS, HISTORY_DAYS, HORIZON,
 
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
+FORECAST_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 
 
 def _get_hourly(url, city, variables, start, end, tries=4):
@@ -36,7 +37,27 @@ def download(city):
     start = end - timedelta(days=HISTORY_DAYS)
     air = _get_hourly(AIR_URL, city, AIR_VARS, start, end)
     weather = _get_hourly(WEATHER_URL, city, WEATHER_VARS, start, end)
-    return air.join(weather, how="inner")
+    df = air.join(weather, how="inner")
+    try:
+        return df.join(download_forecasts(city, start, end))
+    except Exception as e:  # training still works without the forecasts
+        print(f"::warning::No weather forecasts for {city}: {e}")
+        return df
+
+
+def download_forecasts(city, start, end):
+    """What the forecast said 24 hours BEFORE each hour.
+
+    We must not train on tomorrow's real weather, because nobody knows it when
+    making a prediction. These are the forecasts people really had.
+    """
+    names = [f"{v}_previous_day1" for v in WEATHER_VARS]
+    fc = _get_hourly(FORECAST_URL, city, names, start, end)
+    fc.columns = [f"fc_{v}" for v in WEATHER_VARS]
+    good = [c for c in fc if fc[c].notna().mean() > 0.7]
+    if not good:
+        raise ValueError("forecast data is empty")
+    return fc[good].astype(float)
 
 
 def fake_data(days=200, seed=0):
@@ -59,11 +80,13 @@ def fake_data(days=200, seed=0):
     df["wind_speed_10m"] = rng.gamma(2, 4, n)
     df["surface_pressure"] = rng.normal(990, 5, n)
     df["precipitation"] = rng.exponential(0.1, n)
+    for v in WEATHER_VARS:
+        df[f"fc_{v}"] = df[v] + rng.normal(0, 1, n)
     return df
 
 
 def make_features(df):
-    """Features use only the present and the past, never the future."""
+    """Features use only what is known now, including the forecast for tomorrow."""
     df = df.asfreq("h").ffill(limit=3)
     X = df[AIR_VARS + WEATHER_VARS].copy()
     for lag in (1, 3, 6, 12, 24, 48, 72):
@@ -76,6 +99,9 @@ def make_features(df):
     X["year_sin"] = np.sin(2 * np.pi * df.index.dayofyear / 365.25)
     X["year_cos"] = np.cos(2 * np.pi * df.index.dayofyear / 365.25)
     X["weekday"] = df.index.dayofweek
+    for c in [c for c in df if c.startswith("fc_")]:
+        # The row for "now" gets the forecast FOR tomorrow, issued today.
+        X[f"tomorrow_{c[3:]}"] = df[c].shift(-HORIZON)
     return X
 
 
