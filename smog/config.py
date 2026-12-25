@@ -43,6 +43,8 @@ HORIZON = 24           # how many hours ahead
 HISTORY_DAYS = 3 * 365 # how much past data to train on
 DELAY_DAYS = 7         # the weather archive is published a few days late
 
+AQI_MAX = 500           # the official US AQI scale ends here
+
 AIR_VARS = ["us_aqi", "pm2_5", "pm10", "nitrogen_dioxide", "ozone"]
 WEATHER_VARS = ["temperature_2m", "relative_humidity_2m",
                 "wind_speed_10m", "surface_pressure", "precipitation"]

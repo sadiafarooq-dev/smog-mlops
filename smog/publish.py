@@ -46,6 +46,8 @@ def main():
         if r["promoted"]:
             shutil.copy(f.parent / "model.joblib", out / f"{r['city']}.joblib")
             shutil.copy(f, out / f"{r['city']}.json")
+    for f in Path("artifacts").rglob("*.data.csv.gz"):  # tomorrow only new days are needed
+        shutil.copy(f, out / f.name)
     machines = [json.loads(f.read_text()) for f in Path("artifacts").rglob("machine-*.json")]
     timeline = lab(reports, machines)
     if timeline:

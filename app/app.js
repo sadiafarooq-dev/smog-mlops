@@ -6,6 +6,7 @@ const t=(k,v={})=>TEXT[lang][k].replace(/\{(\w+)\}/g,(m,n)=>v[n]??"");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const COLORS=[["#00e400","#16262e"],["#ffff00","#16262e"],["#ff7e00","#16262e"],["#d90000","#fff"],["#8f3f97","#fff"],["#7e0023","#fff"]]; // official US AQI colours
 const level=v=>[50,100,150,200,300].filter(x=>v>x).length;
+const show500=v=>v>=500?"500+":v;                    // the official scale ends at 500
 const cityName=c=>lang==="ur"?URDU[c]||c:c.split("_").map(w=>w[0].toUpperCase()+w.slice(1)).join(" ");
 const PK=5*3600e3,HOUR=3600e3;                       // Pakistan is always UTC+5
 const pkHour=x=>new Date(+new Date(x)+PK).getUTCHours();
@@ -76,7 +77,7 @@ function drawForecast(c){
 function drawWhy(c){
   const box=$("why");box.innerHTML="";
   if(!c.why){$("why-sub").textContent=t("whyNone");return}
-  $("why-sub").textContent=t("whySub",{usual:c.why.usual,v:c.tomorrow.aqi});
+  $("why-sub").textContent=t("whySub",{usual:c.why.usual,v:show500(c.tomorrow.aqi)});
   const list=c.why.reasons.filter(r=>Math.abs(r.effect)>=1).slice(0,7),most=Math.max(...list.map(r=>Math.abs(r.effect)),1);
   box.innerHTML=list.map(r=>{
     const w=Math.abs(r.effect)/most*32,up=r.effect>0,k="v_"+r.group;
@@ -111,9 +112,9 @@ function drawMap(){
   pins={};
   for(const c of data.cities){
     const l=level(c.tomorrow.aqi),e=document.createElement("div"),n=NUDGE[c.id]||[0,0],k=small?.6:1;
-    if(!small)e.textContent=c.tomorrow.aqi;
+    if(!small)e.textContent=show500(c.tomorrow.aqi);
     if(LABELS[c.id]&&!(small&&c.id==="gwadar")){const s=document.createElement("span");s.className="nm"+(LABELS[c.id]==="left"?" left":"");s.textContent=cityName(c.id);if(small){s.style.top="-1px";s.style[LABELS[c.id]==="left"?"insetInlineEnd":"insetInlineStart"]="24px"}e.append(s)}
-    const m=L.marker([c.lat,c.lon],{title:`${cityName(c.id)}: ${c.tomorrow.aqi}, ${t("l"+l)}`,alt:cityName(c.id),icon:L.divIcon({className:"pin",html:e,iconSize:[size,size],iconAnchor:[size/2-n[0]*k,size/2-n[1]*k]})}).addTo(map);
+    const m=L.marker([c.lat,c.lon],{title:`${cityName(c.id)}: ${show500(c.tomorrow.aqi)}, ${t("l"+l)}`,alt:cityName(c.id),icon:L.divIcon({className:"pin",html:e,iconSize:[size,size],iconAnchor:[size/2-n[0]*k,size/2-n[1]*k]})}).addTo(map);
     m.getElement().style.background=COLORS[l][0];m.getElement().style.color=COLORS[l][1];
     m.on("click",()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})});pins[c.id]=m;
   }
@@ -124,9 +125,9 @@ function drawTable(){
   for(const c of all?rows:rows.slice(0,10)){
     const r=document.createElement("tr"),b=document.createElement("button"),l=level(c.tomorrow.aqi),d=document.createElement("span");
     r.dataset.id=c.id;b.type="button";b.textContent=cityName(c.id);b.onclick=()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})};
-    td(r).append(b);td(r,c.now.aqi);d.className="dot";d.style.background=COLORS[l][0];
-    td(r).append(d,`${c.tomorrow.aqi}${lang==="en"?", "+t("l"+l).toLowerCase():"، "+t("l"+l)}`);
-    td(r,t("at",{v:c.peak.aqi,hour:hour(c.peak.time)}));td(r,"± "+c.model.typical_error);td(r,c.model.better_than_guess_percent+"%");
+    td(r).append(b);td(r,show500(c.now.aqi));d.className="dot";d.style.background=COLORS[l][0];
+    td(r).append(d,`${show500(c.tomorrow.aqi)}${lang==="en"?", "+t("l"+l).toLowerCase():"، "+t("l"+l)}`);
+    td(r,t("at",{v:show500(c.peak.aqi),hour:hour(c.peak.time)}));td(r,"± "+c.model.typical_error);td(r,c.model.better_than_guess_percent+"%");
     r.classList.toggle("on",c.id===current);body.append(r);
   }
   $("more").textContent=all?t("showLess"):t("showAll",{n:rows.length});$("more").hidden=rows.length<=10;
@@ -134,10 +135,10 @@ function drawTable(){
 function show(id){
   const c=data.cities.find(c=>c.id===id)||[...data.cities].sort((a,b)=>b.tomorrow.aqi-a.tomorrow.aqi)[0],l=level(c.tomorrow.aqi),pl=level(c.peak.aqi);
   current=c.id;$("city").value=c.id;$("othername").textContent=lang==="en"?URDU[c.id]:c.name;$("othername").lang=lang==="en"?"ur":"en";
-  $("aqi").textContent=c.tomorrow.aqi;$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
-  $("when").textContent=t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:c.now.aqi});$("advice").textContent=t("a"+l);
+  $("aqi").textContent=show500(c.tomorrow.aqi);$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
+  $("when").textContent=t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:show500(c.now.aqi)});$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
   const w=$("worst");w.hidden=pl<=l;
-  if(pl>l){w.textContent=t("worse",{v:c.peak.aqi,level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}
+  if(pl>l){w.textContent=t("worse",{v:show500(c.peak.aqi),level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}
   $("haze").setAttribute("opacity",Math.min(.93,Math.max(0,(c.tomorrow.aqi-30)/300)).toFixed(2));
   $("chart-title").textContent=t("chartTitle",{city:cityName(c.id)});
   drawForecast(c);drawWhy(c);drawOut(c);
@@ -154,7 +155,7 @@ function forecastPage(){
     const s=$("city");s.innerHTML="";s.setAttribute("aria-label",t("choose"));
     for(const c of [...d.cities].sort((a,b)=>cityName(a.id).localeCompare(cityName(b.id),lang))){const o=document.createElement("option");o.value=c.id;o.textContent=cityName(c.id);s.append(o)}
     s.onchange=()=>show(s.value);$("map-title").textContent=t("mapTitle",{n:d.cities.length});
-    drawMap();drawTable();const h=location.hash.slice(1);show(PAGES.includes(h)||!h?current:h);
+    drawMap();drawTable();const h=location.hash.slice(1);show(PAGES.includes(h)||!h?current||"lahore":h);
   }).catch(e=>{console.error(e);if(!data){$("scene").hidden=true;$("content").hidden=true;$("error").hidden=false}});
 }
 $("more").onclick=()=>{all=!all;drawTable()};

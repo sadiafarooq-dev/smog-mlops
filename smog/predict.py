@@ -6,12 +6,12 @@ import pandas as pd
 import requests
 
 from smog.calibrate import correct
-from smog.config import (AIR_VARS, CITIES, HORIZON, TARGET, WEATHER_VARS,
+from smog.config import (AIR_VARS, AQI_MAX, CITIES, HORIZON, TARGET, WEATHER_VARS,
                          city_name)
 from smog.data import AIR_URL, make_features
 from smog.explain import for_website
 
-VERSION = 2  # change this when the format of the predictions changes
+VERSION = 3  # change this when the format of the predictions changes
 LIVE_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
 
@@ -39,6 +39,7 @@ def live_data():
         w = weather[city]
         fc = w.rename(columns={v: f"fc_{v}" for v in WEATHER_VARS})
         result[city] = w.join(fc).join(air[city])
+        result[city][TARGET] = result[city][TARGET].clip(upper=AQI_MAX)
     return result
 
 
@@ -67,7 +68,7 @@ def predict_city(city, df, bundle, report, calibration=None, now=None):
             newest = float(corrected[-1] - raw[-1])
             raw = corrected
             errors = [round(e) for e in calibration["error_by_hour"]]
-    values = np.clip(raw, 0, 500).round().astype(int).tolist()
+    values = np.clip(raw, 0, AQI_MAX).round().astype(int).tolist()
     times = [(t + pd.Timedelta(hours=HORIZON)).isoformat() + "Z" for t in X.index]
     why, unusual = None, []
     if calibration and "background" in calibration:
@@ -81,6 +82,9 @@ def predict_city(city, df, bundle, report, calibration=None, now=None):
             v = float(X[c].iloc[-1])
             if v < low or v > high:
                 unusual.append({"input": c, "value": round(v, 1), "low": low, "high": high})
+    # Smoke is mostly fine dust. When coarse dust is far higher, it is probably desert dust.
+    fine, coarse = df.loc[now, "pm2_5"], df.loc[now, "pm10"]
+    dust = bool(coarse > 150 and fine < 0.35 * coarse)
     past = known.tail(48)
     peak = int(np.argmax(values))
     lat, lon = CITIES[city]
@@ -93,7 +97,7 @@ def predict_city(city, df, bundle, report, calibration=None, now=None):
         "past": {"times": [t.isoformat() + "Z" for t in past.index],
                  "aqi": past.round().astype(int).tolist()},
         "forecast": {"times": times, "aqi": values, "error": errors},
-        "why": why, "unusual": unusual,
+        "why": why, "dust": dust, "unusual": unusual,
         "model": {"name": report["best_model"], "typical_error": round(test),
                   "better_than_guess_percent": round(100 * (1 - test / base)),
                   "trained_at": report["trained_at"], "trained_until": report["data_to"]},

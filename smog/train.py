@@ -209,6 +209,9 @@ def main():
             t = time.time()
             data = fake_data(seed=list(CITIES).index(city)) if a.fake else download(city)
             downloads[city] = {"started": t, "ended": time.time()}
+            if not a.fake:
+                Path("artifacts").mkdir(exist_ok=True)
+                data.round(3).to_csv(f"artifacts/{city}.data.csv.gz", index_label="time")
             live = Path(a.champions) / f"{city}.joblib"
             if a.city and not live.exists():
                 live = Path(a.champions) / "model.joblib"

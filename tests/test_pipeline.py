@@ -62,3 +62,25 @@ def test_old_model_is_kept_when_new_one_is_not_better(tmp_path):
                         champion=tmp_path / "a" / "lahore" / "model.joblib")
     assert second["champion_test"] == second["test"]
     assert not second["promoted"]
+
+
+def test_only_new_days_are_downloaded(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from smog import config, data
+    end = datetime.now(timezone.utc).date() - timedelta(days=config.DELAY_DAYS)
+    full = fake_data(1100)
+    full.index = pd.date_range(end=pd.Timestamp(end) + pd.Timedelta(hours=23), periods=len(full), freq="h", name="time")
+    full.loc[full.index[-5], TARGET] = 700
+    asked = []
+
+    def fake_download(city, start, stop):
+        asked.append((stop - start).days)
+        return full.loc[str(start):].copy()
+    monkeypatch.setattr(data, "_download", fake_download)
+    monkeypatch.setattr(data, "saved_data", lambda c: None)
+    everything = data.download("lahore")
+    monkeypatch.setattr(data, "saved_data", lambda c: everything.iloc[:-48])
+    update = data.download("lahore")
+    assert asked[0] == config.HISTORY_DAYS and asked[1] <= 8
+    pd.testing.assert_frame_equal(update, everything, check_freq=False)
+    assert update[TARGET].max() == config.AQI_MAX

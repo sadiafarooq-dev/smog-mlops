@@ -1,4 +1,6 @@
 """Download air quality + weather data and turn it into features."""
+import io
+import os
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -6,7 +8,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from smog.config import (AIR_VARS, CITIES, DELAY_DAYS, HISTORY_DAYS, HORIZON,
+from smog.config import (AIR_VARS, AQI_MAX, CITIES, DELAY_DAYS, HISTORY_DAYS, HORIZON,
                          TARGET, WEATHER_VARS)
 
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -31,10 +33,54 @@ def _get_hourly(url, city, variables, start, end, tries=4):
             time.sleep(15 * (attempt + 1))  # wait longer after each failure
 
 
+OVERLAP_DAYS = 4  # fetch the last days again, because new values can be corrected
+
+
+def saved_data(city):
+    """The data we already downloaded in an earlier run (kept with the live models)."""
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not repo:
+        return None
+    url = f"https://github.com/{repo}/releases/download/production/{city}.data.csv.gz"
+    try:
+        r = requests.get(url, timeout=60)
+        if r.status_code == 404:
+            return None  # first run for this city
+        r.raise_for_status()
+        return pd.read_csv(io.BytesIO(r.content), compression="gzip",
+                           index_col="time", parse_dates=["time"])
+    except Exception as e:  # then we simply download everything again
+        print(f"::warning::Saved data for {city} could not be used: {type(e).__name__}")
+        return None
+
+
 def download(city):
-    """Real hourly data for one city."""
+    """Real hourly data for one city. Only the days we do not have yet are downloaded.
+
+    The free data service limits how much one machine may ask for per minute.
+    Asking for 3 years for every city made the machines wait for minutes.
+    """
     end = datetime.now(timezone.utc).date() - timedelta(days=DELAY_DAYS)
-    start = end - timedelta(days=HISTORY_DAYS)
+    first = end - timedelta(days=HISTORY_DAYS)
+    old = saved_data(city)
+    start = first
+    if old is not None and set(AIR_VARS + WEATHER_VARS) <= set(old) and len(old) > 24 * 365:
+        start = max(first, old.index[-1].date() - timedelta(days=OVERLAP_DAYS))
+    new = _download(city, start, end)
+    if start > first:
+        missing = [c for c in old if c not in new]
+        if missing:  # e.g. no weather forecasts today: start again with everything
+            new, start = _download(city, first, end), first
+    if start > first:
+        new = pd.concat([old.loc[old.index < new.index[0], list(new)], new])
+        new = new.loc[str(first):]
+    new = new[~new.index.duplicated(keep="last")]
+    new[TARGET] = new[TARGET].clip(upper=AQI_MAX)
+    print(f"{city}: downloaded {(end - start).days + 1} days, using {len(new)} hours", flush=True)
+    return new
+
+
+def _download(city, start, end):
     air = _get_hourly(AIR_URL, city, AIR_VARS, start, end)
     weather = _get_hourly(WEATHER_URL, city, WEATHER_VARS, start, end)
     df = air.join(weather, how="inner")

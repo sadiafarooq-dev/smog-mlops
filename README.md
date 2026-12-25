@@ -9,6 +9,8 @@ The website is live on AWS, in English and Urdu.
   Slow models start first, which balances the load.
 - **Recorded:** every training run saves when each worker trained which model.
   The Parallel lab page draws it (`smog/publish.py`).
+- **Found with the recording:** machines spent most of their time waiting for data, not training.
+  Saving earlier downloads removes that wait.
 - **Measured:** 1, 2 and 4 workers on one machine (`smog/benchmark.py`), and 1, 2, 5 and 10
   machines, three times each (`smog/scaling.py`). These tests use made-up data of the same size,
   because they measure time, not accuracy.
@@ -16,6 +18,7 @@ The website is live on AWS, in English and Urdu.
 ## MLOps
 - **Data:** 3 years of hourly air and weather data per city, plus the weather forecasts as they
   were issued 24 hours earlier. The real weather of tomorrow is never used (`smog/data.py`).
+  Earlier downloads are kept, so each run fetches only the new days.
 - **Fair test:** the newest 15% of the data, compared with "tomorrow will be the same as now".
 - **Tracking:** every experiment is recorded in MLflow on Databricks (`smog/track.py`).
 - **Quality gate:** a new model goes live only if it beats the baseline and is at least 0.5%

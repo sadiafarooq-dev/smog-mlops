@@ -37,6 +37,7 @@ html[lang=ur] #othername{font-family:"Familjen Grotesk",sans-serif}
 #when{margin-top:8px;font-weight:500}
 .panel{background:rgba(255,255,255,.8);padding:14px 18px;border-radius:6px}
 #worst{margin-top:12px;padding:12px 18px;border-radius:6px;font-weight:700;width:fit-content;max-width:100%}
+#dust{margin-top:12px;width:fit-content;max-width:760px}
 #updated{margin-top:12px;font-size:15px}
 #updated.old{font-weight:700;color:#7a1f0c}
 
