@@ -66,7 +66,17 @@ def download(city):
     start = first
     if old is not None and set(AIR_VARS + WEATHER_VARS) <= set(old) and len(old) > 24 * 365:
         start = max(first, old.index[-1].date() - timedelta(days=OVERLAP_DAYS))
-    new = _download(city, start, end)
+    if start > first and old.index[-1].date() >= end:
+        print(f"{city}: nothing new since the last run", flush=True)
+        return old.loc[str(first):]
+    try:
+        new = _download(city, start, end)
+    except requests.RequestException as e:
+        # The free service is busy. Data that is at most two weeks older is still fine.
+        if start == first or (end - old.index[-1].date()).days > 14:
+            raise
+        print(f"::warning::{city}: the data service is busy ({type(e).__name__}), using the saved data")
+        return old.loc[str(first):]
     if start > first:
         missing = [c for c in old if c not in new]
         if missing:  # e.g. no weather forecasts today: start again with everything

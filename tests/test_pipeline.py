@@ -1,5 +1,6 @@
 import joblib
 import pandas as pd
+import pytest
 
 from smog.config import HORIZON, TARGET
 from smog.data import fake_data, make_dataset, make_features
@@ -84,3 +85,24 @@ def test_only_new_days_are_downloaded(monkeypatch):
     assert asked[0] == config.HISTORY_DAYS and asked[1] <= 8
     pd.testing.assert_frame_equal(update, everything, check_freq=False)
     assert update[TARGET].max() == config.AQI_MAX
+
+
+def test_busy_data_service_does_not_stop_training(monkeypatch):
+    import requests
+    from datetime import datetime, timedelta, timezone
+
+    from smog import data
+    end = pd.Timestamp(datetime.now(timezone.utc).date() - timedelta(days=data.DELAY_DAYS))
+    old = data.fake_data(500)
+
+    def busy(*_):
+        raise requests.HTTPError("429 Too Many Requests")
+    monkeypatch.setattr(data, "_download", busy)
+    monkeypatch.setattr(data, "saved_data", lambda c: old)
+    for days_behind in (0, 3):     # 0: nothing new to ask for. 3: the service says no.
+        old.index = pd.date_range(end=end + pd.Timedelta(hours=23) - pd.Timedelta(days=days_behind),
+                                  periods=len(old), freq="h", name="time")
+        assert len(data.download("lahore")) == len(old)
+    old.index = old.index - pd.Timedelta(days=30)
+    with pytest.raises(requests.HTTPError):
+        data.download("lahore")    # too old to be used

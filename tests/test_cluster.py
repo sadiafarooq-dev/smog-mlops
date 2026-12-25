@@ -60,6 +60,22 @@ def test_working_machine_keeps_a_long_task(s3, monkeypatch):
     assert seen == [("wait",)] * 5
 
 
+def test_a_free_task_never_hides_lost_work(s3, monkeypatch):
+    monkeypatch.setattr(queue, "SILENT", 1)
+    a, b = queue.Queue(s3, "test-bucket", "rescue", "a"), queue.Queue(s3, "test-bucket", "rescue", "b")
+    a.take(["lost"])
+    time.sleep(2.5)
+    assert b.take(["lost", *[f"free{i}" for i in range(20)]])[::2] == ("lost", "a")
+
+
+def test_answers_are_compared_fairly():
+    row = ["2026-01-01T00", "lahore", 100.0]
+    one = {"t": ("intel", [[*row, 90.0]]), "u": ("intel", [[*row, 80.0]])}
+    two = {"t": ("intel", [[*row, 90.0]]), "u": ("amd", [[*row, 80.4]])}
+    r = cluster.compare(one, two)
+    assert (r["same_cpu"], r["same_cpu_equal"], r["changed"], r["largest"]) == (1, 1, 1, 0.4)
+
+
 def slow_square(task, table, weather):
     time.sleep(0.5)
     return [[task, int(task[1:]) ** 2]]
@@ -83,7 +99,7 @@ def test_three_machines_and_a_crash(s3, mode):
     if mode == "fixed_crash":
         assert r["crash"]["never_done"] > 0 and r["finished"] == 30 - r["crash"]["never_done"]
         return
-    assert r["finished"] == 30 and answers == {t: [[t, int(t[1:]) ** 2]] for t in tasks}
+    assert r["finished"] == 30 and {t: rows for t, (_, rows) in answers.items()} == {t: [[t, int(t[1:]) ** 2]] for t in tasks}
     if mode == "queue_crash":
         c = r["crash"]
         assert c["machine"] == 2 and c["interrupted"] >= 1 and c["never_done"] == 0

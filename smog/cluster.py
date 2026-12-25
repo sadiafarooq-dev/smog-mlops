@@ -17,7 +17,6 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_v] = "1"
 
 import argparse
-import hashlib
 import json
 import multiprocessing as mp
 import platform
@@ -48,6 +47,15 @@ def bucket():
     return f"smog-mlops-{boto3.client('sts').get_caller_identity()['Account']}"
 
 
+def cpu():
+    """The exact type of processor. GitHub does not give every job the same one."""
+    try:
+        text = Path("/proc/cpuinfo").read_text()
+        return next(x.split(":")[1].strip() for x in text.splitlines() if x.startswith("model name"))
+    except (OSError, StopIteration):
+        return platform.machine()
+
+
 def key(task):
     return task.replace("|", "~")
 
@@ -65,11 +73,11 @@ def worker(prefix, machine, number, machines, workers, tasks, mode, data, do):
                 return
             name, version, taken_from = mine.pop(0), None, None
         else:
-            got = q.take(list(clean), offset=machine * workers + number)
+            got = q.take(list(clean))
             if got[0] == "done":
                 return
             if got[0] == "wait":
-                time.sleep(1)
+                time.sleep(0.5)
                 continue
             name, version, taken_from = got
         started = time.time()
@@ -78,13 +86,13 @@ def worker(prefix, machine, number, machines, workers, tasks, mode, data, do):
             rows = q.work(name, version, lambda t: do(clean[t], table, weather))
         else:
             rows = do(clean[name], table, weather)
-        q.finish(name, {"worker": me, "machine": machine, "started": started, "ended": time.time(),
+        q.finish(name, {"worker": me, "machine": machine, "cpu": cpu(), "started": started, "ended": time.time(),
                         "taken_from": taken_from, "rows": rows})
 
 
 def wait_for_everyone(q, name, machine, machines, limit=600):
     """A barrier: nobody starts before all machines are ready."""
-    q.put(f"ready/{name}-{machine}.json", {"cpu": platform.processor() or platform.machine()})
+    q.put(f"ready/{name}-{machine}.json", {"cpu": cpu()})
     end = time.time() + limit
     while time.time() < end:
         here = [n for n in q.names("ready") if n.startswith(name + "-")]
@@ -152,9 +160,27 @@ def read_sensors():
         return read_table()
 
 
-def fingerprint(results):
-    """The same answers give the same short code."""
-    return hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest()[:12]
+def compare(one, two):
+    """Are the answers of two rounds the same? {task: (cpu, rows)} for each round.
+
+    Different types of CPU round the last digit differently, which can change a forecast
+    a little. So tasks that ran on the same type of CPU both times are counted separately.
+    """
+    out = {"same_cpu": 0, "same_cpu_equal": 0, "forecasts": 0, "changed": 0, "sum": 0.0, "largest": 0.0}
+    for t in one.keys() & two.keys():
+        (cpu1, a), (cpu2, b) = one[t], two[t]
+        if cpu1 == cpu2:
+            out["same_cpu"] += 1
+            out["same_cpu_equal"] += a == b
+        if [r[:3] for r in a] != [r[:3] for r in b]:
+            raise ValueError(f"{t}: the two rounds did not test the same days")
+        moved = [abs(x[3] - y[3]) for x, y in zip(a, b)]
+        out["forecasts"] += len(moved)
+        out["changed"] += sum(m > 0 for m in moved)
+        out["sum"] += sum(moved)
+        out["largest"] = round(max([out["largest"], *moved]), 1)
+    out["sum"] = round(out["sum"], 1)
+    return out
 
 
 def collect(q, mode, tasks):
@@ -170,7 +196,6 @@ def collect(q, mode, tasks):
     end = max(d["ended"] for d in done.values())
     killed = next(((k, m["killed"]) for k, m in machines.items() if m["killed"]), None)
     out = {"mode": mode, "tasks": len(tasks), "finished": len(done), "seconds": round(end - zero, 1),
-           "results": fingerprint({n: d["rows"] for n, d in done.items()}),
            "timeline": [[d["machine"], int(d["worker"].split("-")[1]), n.replace("~", "|"),
                          round(d["started"] - zero, 1), round(d["ended"] - zero, 1),
                          d["taken_from"]] for n, d in done.items()]}
@@ -192,7 +217,7 @@ def collect(q, mode, tasks):
             "never_done": len(tasks) - len(done),
             "noticed_after": round(min(d["started"] for d in saved) - at, 1) if saved else None,
             "recovered_after": round(max(d["ended"] for d in saved) - at, 1) if saved else None}
-    return out, {n.replace("~", "|"): d["rows"] for n, d in done.items()}
+    return out, {n.replace("~", "|"): (d["cpu"], d["rows"]) for n, d in done.items()}
 
 
 def run(machine, machines, trial, workers):
@@ -217,12 +242,14 @@ def run(machine, machines, trial, workers):
         for mode in MODES:
             p, rows = collect(Queue(client(), bucket(), f"{base}/{mode}", "boss"), mode, tasks)
             phases.append(p)
-            if mode == "queue_crash":
-                answers = rows
+            answers[mode] = rows
         (OUT / f"trial-{trial}.json").write_text(json.dumps(
-            {"trial": trial, "machines": machines, "workers": workers, "phases": phases}))
+            {"trial": trial, "machines": machines, "workers": workers, "phases": phases,
+             "cpus": sorted({c for c, _ in answers["fixed"].values()}),
+             "answers": compare(answers["fixed"], answers["queue_crash"])}))
         if trial == 1:
-            (OUT / "answers.json").write_text(json.dumps(answers))
+            (OUT / "answers.json").write_text(json.dumps(
+                {t: rows for t, (_, rows) in answers["queue_crash"].items()}))
 
 
 def _waiting(p):
@@ -248,7 +275,12 @@ def combine(trials):
                 row[k] = round(median(v), 1) if v else None
         row["timeline"], row["crash"] = ps[0]["timeline"], ps[0].get("crash")
         out["modes"][mode] = row
-    out["same_answers"] = all(len({t["phases"][i]["results"] for i in (0, 1, 3)}) == 1 for t in trials)
+    # Answers without a crash compared with answers after a crash, all trials together.
+    a = [t["answers"] for t in trials]
+    out["answers"] = {k: sum(x[k] for x in a) for k in ("same_cpu", "same_cpu_equal", "forecasts", "changed")}
+    out["answers"]["largest"] = max(x["largest"] for x in a)
+    out["answers"]["average"] = round(sum(x["sum"] for x in a) / max(1, out["answers"]["forecasts"]), 3)
+    out["cpus"] = sorted({c for t in trials for c in t["cpus"]})
     return out
 
 
@@ -270,7 +302,10 @@ def report():
     c = result["modes"]["queue_crash"]
     print(f"\nThe crash stopped {c['interrupted']} tasks. They were noticed after {c['noticed_after']} s "
           f"and finished after {c['recovered_after']} s.")
-    print(f"\nSame answers with and without a crash: **{'yes' if result['same_answers'] else 'NO'}**")
+    x = result["answers"]
+    print(f"\nAnswers without and with a crash: on the same type of CPU **{x['same_cpu_equal']} of {x['same_cpu']}** "
+          f"tasks gave exactly the same answers. Over all {x['forecasts']} forecasts the average change was "
+          f"{x['average']} and the largest {x['largest']} (PM2.5). Machines: {', '.join(result['cpus'])}.")
     print("\n## Real sensors: average error (PM2.5)\n\n| Test | Forecasts | Ours | Same as today | Nearby cities | Satellite-based |")
     print("|---|---|---|---|---|---|")
     for k, e in evidence.items():
