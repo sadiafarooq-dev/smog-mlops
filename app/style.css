@@ -131,5 +131,13 @@ footer{border-top:1px solid var(--line);padding:18px 0 34px;color:var(--soft);fo
 .sliders output{font-weight:700}
 .big-out{font-size:20px;font-weight:700;margin-top:8px}
 .picker{font-weight:700;background:none;border:0;border-bottom:2px solid var(--ink);cursor:pointer}
-@media(max-width:820px){.bars div{grid-template-columns:104px minmax(0,1fr) 48px;gap:8px;font-size:15px}.grid,.pair,.sliders,.three{grid-template-columns:minmax(0,1fr)}#aqi{font-size:92px}.place select{font-size:32px}#map{height:400px}.page h2.top{font-size:26px}h1{width:100%}nav{gap:16px;margin-inline-end:auto}.reason{grid-template-columns:minmax(0,1fr) 42%}}
+@media(max-width:820px){.bars div{grid-template-columns:104px minmax(0,1fr) 48px;gap:8px;font-size:15px}.grid,.pair,.sliders,.three{grid-template-columns:minmax(0,1fr)}#aqi{font-size:92px}.place select{font-size:32px}#map{height:400px}.page h2.top{font-size:26px}.reason{grid-template-columns:minmax(0,1fr) 42%}}
+/* Phones: title and language on the first line, four equal-looking tabs on the second. */
+@media(max-width:820px){
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;padding-top:14px;padding-bottom:0}
+  h1{font-size:19px}
+  nav{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin:0 -24px;padding:0 24px}
+  nav a{white-space:nowrap;font-size:clamp(13px,3.9vw,17px);padding:11px 0 9px}
+  #lang{padding:1px 12px}
+}
 @media(prefers-reduced-motion:reduce){#haze{transition:none}}
