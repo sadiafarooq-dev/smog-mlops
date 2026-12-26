@@ -141,6 +141,45 @@ function source(c){
   const r=real(c);
   return r.source==="own"?t(r.sensors===1?"src1":r.sensors?"srcOwn":"srcOwnFew",{n:r.sensors}):t("srcNear",{city:cityName(r.nearest),km:r.km});
 }
+/* ---------- smog alerts on this phone ---------- */
+let bellCity="",bellSay="";
+const settings=async v=>{const c=await caches.open("settings");if(v!==undefined)return c.put("/alert-settings",new Response(JSON.stringify(v)));const r=await c.match("/alert-settings");return r?r.json():null};
+const post=(url,v)=>fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(v)});
+function drawBell(id,mine){
+  $("bell").hidden=false;bellCity=id;
+  const on=$("bell-on");on.hidden=mine===id;on.textContent=t(mine?"aMove":"aOn",{city:cityName(id)});
+  $("bell-off").hidden=!mine;$("bell-text").textContent=bellSay||(mine?t("aIsOn",{city:cityName(mine)}):"");
+}
+async function bell(id){
+  if(!("serviceWorker" in navigator)||!("caches" in window))return;
+  if(!("PushManager" in window)){   // iPhones allow it only for a website on the Home Screen
+    if(/iPhone|iPad/.test(navigator.userAgent)){$("bell").hidden=false;$("bell-on").hidden=true;$("bell-text").textContent=t("aApple")}
+    return;
+  }
+  const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription(),s=await settings();
+  drawBell(id,sub&&s?s.city:"");
+}
+async function bellOn(){
+  const id=bellCity,b=$("bell-on");b.disabled=true;bellSay=t("aWait");$("bell-text").textContent=bellSay;
+  try{
+    if(await Notification.requestPermission()!=="granted")throw "aDenied";
+    await navigator.serviceWorker.register("/sw.js");
+    const reg=await navigator.serviceWorker.ready,{key}=await (await fetch("/api/push/key")).json();
+    const raw=Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+    const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+    await settings({city:id,lang});
+    if(!(await post("/api/push/on",{endpoint:sub.endpoint,city:id,lang})).ok){await sub.unsubscribe();throw "aFailed"}
+    bellSay=t("aDone",{city:cityName(id)});
+  }catch(e){console.warn(e);bellSay=t(typeof e==="string"?e:"aFailed")}
+  b.disabled=false;await bell(id);bellSay="";
+}
+async function bellOff(){
+  const reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();
+  if(sub){await post("/api/push/off",{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}
+  bellSay=t("aStopped");await bell(bellCity);bellSay="";
+}
+$("bell-on").onclick=bellOn;$("bell-off").onclick=bellOff;
+
 function windText(w){
   const way=t("w"+Math.round(w.from/45)%8);
   return w.speed<2?t("windCalm"):w.city?t("windFrom",{way,city:cityName(w.city),s:Math.round(w.speed)}):t("windOnly",{way,s:Math.round(w.speed)});
@@ -150,6 +189,7 @@ function show(id){
   current=c.id;$("city").value=c.id;$("othername").textContent=lang==="en"?URDU[c.id]:c.name;$("othername").lang=lang==="en"?"ur":"en";
   $("aqi").innerHTML=num500(main(c));$("chart-real").hidden=!R;$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
   $("when").textContent=R?t("realWhen",{day:day(R.time),hour:hour(R.time)}):t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:show500(c.now.aqi)});
+  bell(c.id).catch(e=>console.warn(e));
   $("real").textContent=R?t("realPm",R)+" "+(R.today!=null?t("realToday",R)+" ":"")+source(c)+"."+(R.wind?" "+windText(R.wind):""):data.real?t("realNone"):"";$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
   const w=$("worst");w.hidden=!!R||pl<=l;   // with real sensors, the average already leads
   if(!R&&pl>l){w.textContent=t("worse",{v:show500(c.peak.aqi),level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}

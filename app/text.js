@@ -58,7 +58,13 @@ wYes:"Yes. Tomorrow’s air follows a nearby city more strongly when the wind bl
 wPairs:"What the sensors show",wPairsSub:"{n} pairs of nearby cities. How strongly does tomorrow’s air follow the other city?",wUp:"Wind blows from there to us",wDown:"Wind blows away from us",wDiff:"Difference in points,",wRange:"95% range: {a} to {b}.",
 wModel:"Does it make forecasts better?",wWith:"With the wind",wWithout:"Without the wind",wControl:"Wind turned around",
 wHelps:"The error is {p}% smaller, so the live forecast uses the wind.",wNoHelp:"The error changed by {p}%, which is not a clear gain. So the live forecast does not use the wind direction.",
-wHow:"“Wind turned around” is our control: the same model gets the cities on the wrong side. If it were just as good, the direction of the wind would mean nothing. We first tried the test on two made-up worlds, one where smog travels and one where it does not, and it gave the right answer for both."
+wHow:"“Wind turned around” is our control: the same model gets the cities on the wrong side. If it were just as good, the direction of the wind would mean nothing. We first tried the test on two made-up worlds, one where smog travels and one where it does not, and it gave the right answer for both.",
+aOn:"Get smog alerts for {city}",aMove:"Send my alerts for {city} instead",aOff:"Turn alerts off",aWait:"One moment…",
+aIsOn:"Alerts are on for {city}. You get a message in the evening when unhealthy air is coming.",
+aDone:"Done. A first message for {city} is on its way to this device. After that, you get one in the evening only when unhealthy air is coming.",
+aStopped:"Alerts are off. Your device was removed from our list.",aDenied:"Notifications are blocked for this website. Allow them in the site settings of your browser, then try again.",
+aFailed:"The alert could not be turned on. Check your internet, then try again in Chrome.",
+aApple:"For smog alerts on an iPhone: tap Share, then “Add to Home Screen”, and open the website from there."
 },ur:{
 title:"پاکستان میں کل کی ہوا",other:"English",otherLabel:"زبان انگریزی کریں",
 navForecast:"پیش گوئی",navMonitor:"نگرانی",navLab:"پیرالل لیب",
@@ -117,6 +123,12 @@ wYes:"جی ہاں۔ جب ہوا قریبی شہر کی طرف سے چلے تو �
 wPairs:"سینسر کیا بتاتے ہیں",wPairsSub:"قریبی شہروں کے {n} جوڑے۔ کل کی ہوا دوسرے شہر کے کتنا پیچھے چلتی ہے؟",wUp:"ہوا وہاں سے ہماری طرف",wDown:"ہوا ہم سے دور",wDiff:"پوائنٹس کا فرق،",wRange:"95% حد: {a} سے {b}۔",
 wModel:"کیا اس سے پیش گوئی بہتر ہوتی ہے؟",wWith:"ہوا کی سمت کے ساتھ",wWithout:"ہوا کی سمت کے بغیر",wControl:"ہوا کی سمت الٹا کر",
 wHelps:"غلطی {p}% کم ہوئی، اس لیے لائیو پیش گوئی ہوا کی سمت استعمال کرتی ہے۔",wNoHelp:"غلطی میں {p}% فرق آیا، جو واضح فائدہ نہیں۔ اس لیے لائیو پیش گوئی ہوا کی سمت استعمال نہیں کرتی۔",
-wHow:"”ہوا کی سمت الٹا کر“ ہمارا کنٹرول ہے: اسی ماڈل کو غلط طرف کے شہر دیے جاتے ہیں۔ اگر وہ بھی اتنا ہی اچھا ہوتا تو ہوا کی سمت کا کوئی مطلب نہ ہوتا۔ ہم نے پہلے یہ ٹیسٹ دو فرضی دنیاؤں پر آزمایا، ایک جہاں سموگ سفر کرتی ہے اور ایک جہاں نہیں، اور دونوں بار جواب درست آیا۔"
+wHow:"”ہوا کی سمت الٹا کر“ ہمارا کنٹرول ہے: اسی ماڈل کو غلط طرف کے شہر دیے جاتے ہیں۔ اگر وہ بھی اتنا ہی اچھا ہوتا تو ہوا کی سمت کا کوئی مطلب نہ ہوتا۔ ہم نے پہلے یہ ٹیسٹ دو فرضی دنیاؤں پر آزمایا، ایک جہاں سموگ سفر کرتی ہے اور ایک جہاں نہیں، اور دونوں بار جواب درست آیا۔",
+aOn:"{city} کے سموگ الرٹ لیں",aMove:"الرٹ {city} کے لیے کر دیں",aOff:"الرٹ بند کریں",aWait:"ایک لمحہ…",
+aIsOn:"{city} کے الرٹ آن ہیں۔ جب مضر صحت ہوا متوقع ہو تو شام کو پیغام آئے گا۔",
+aDone:"ہو گیا۔ {city} کا پہلا پیغام اس ڈیوائس پر آ رہا ہے۔ اس کے بعد پیغام شام کو صرف تب آئے گا جب مضر صحت ہوا متوقع ہو۔",
+aStopped:"الرٹ بند ہیں۔ آپ کی ڈیوائس ہماری فہرست سے نکال دی گئی ہے۔",aDenied:"اس ویب سائٹ کے نوٹیفکیشن بند ہیں۔ براؤزر کی سائٹ سیٹنگز میں اجازت دیں، پھر دوبارہ کوشش کریں۔",
+aFailed:"الرٹ آن نہیں ہو سکا۔ انٹرنیٹ دیکھیں، پھر Chrome میں دوبارہ کوشش کریں۔",
+aApple:"آئی فون پر سموگ الرٹ کے لیے: Share دبائیں، پھر ”Add to Home Screen“، اور ویب سائٹ وہاں سے کھولیں۔"
 }};
 const URDU={lahore:"لاہور",karachi:"کراچی",islamabad:"اسلام آباد",faisalabad:"فیصل آباد",multan:"ملتان",peshawar:"پشاور",quetta:"کوئٹہ",sialkot:"سیالکوٹ",gujranwala:"گوجرانوالہ",hyderabad:"حیدرآباد",sargodha:"سرگودھا",bahawalpur:"بہاولپور",sukkur:"سکھر",larkana:"لاڑکانہ",rahim_yar_khan:"رحیم یار خان",dera_ghazi_khan:"ڈیرہ غازی خان",dera_ismail_khan:"ڈیرہ اسماعیل خان",abbottabad:"ایبٹ آباد",mardan:"مردان",gujrat:"گجرات",jhang:"جھنگ",sahiwal:"ساہیوال",okara:"اوکاڑہ",nawabshah:"نوابشاہ",mirpur_khas:"میرپور خاص",gwadar:"گوادر",turbat:"تربت",khuzdar:"خضدار",mingora:"مینگورہ",bannu:"بنوں"};

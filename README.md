@@ -79,7 +79,11 @@ strongly when the wind blows from it? With the forecast model: is the error smal
 worse again when the wind is turned around (the control)? The live model uses the wind only if the test shows
 a clear gain. The test itself was checked on made-up worlds with and without travelling smog.
 
-## Telegram
+## Smog alerts
 
-`smog/telegram.py` sends one alert to a channel every evening when a city is expected above 150. In a private chat
-the bot answers city names in English and Urdu. Nothing about its users is stored.
+People press "Get smog alerts" on the website and choose a city. When unhealthy air (above 150) is expected, their
+phone or laptop shows a message in the evening. It uses Web Push, a standard of the browsers, so nobody needs an app,
+an account or a phone number. `smog/push.py` signs every message and stores only the push address, city and language.
+On an iPhone the website must first be added to the Home Screen.
+
+`smog/telegram.py` is an optional Telegram bot. It is switched off, because Telegram is blocked in Pakistan.

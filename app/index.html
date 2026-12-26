@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#16262e">
 </head>
 <body>
 <header class="wrap">
@@ -32,6 +35,7 @@
       <div class="big panel"><div id="aqi">–</div><div class="verdict"><span class="tag" id="tag"></span><p id="when"></p><p id="real"></p><p id="advice"></p></div></div>
       <p id="worst" hidden></p>
       <p id="dust" class="panel" hidden></p>
+      <p id="bell" hidden><button id="bell-on" type="button"></button> <button id="bell-off" type="button" data-t="aOff" hidden></button> <span id="bell-text" role="status"></span></p>
       <p id="alerts" hidden><a id="alerts-link" target="_blank" rel="noopener" data-t="tgJoin"></a> <a id="bot-link" target="_blank" rel="noopener" data-t="tgAsk"></a></p>
       <p id="updated" role="status" data-t="loading"></p>
     </div>

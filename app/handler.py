@@ -5,7 +5,9 @@
     /api/monitoring   old forecasts compared with what really happened
     /api/lab          timeline of the parallel training, the speed tests, the crash test
     /api/evidence     how good the forecasts are against real sensors
-    /telegram         answers people who write to the Telegram bot
+    /api/alert        the text of a smog alert for one city
+    /api/push/...     turn the alerts of a phone on or off
+    /telegram         answers people who write to the Telegram bot (only if one is connected)
     /api/health       is everything working?
 Every hour AWS also calls this function to refresh and save everything.
 """
@@ -20,7 +22,8 @@ from pathlib import Path
 
 import joblib
 
-from smog import monitor, realserve, telegram
+from smog import monitor, push, realserve, telegram
+from smog.config import CITIES
 from smog.predict import VERSION, live_data, predict_all
 
 BUCKET = os.environ.get("BUCKET", "")
@@ -31,12 +34,15 @@ MAX_AGE = 75 * 60      # seconds before predictions count as old
 RETRY_WAIT = 5 * 60    # wait this long before trying again
 HERE = Path(__file__).parent
 FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-         "/app.js": ("app.js", "text/javascript"), "/text.js": ("text.js", "text/javascript")}
+         "/app.js": ("app.js", "text/javascript"), "/text.js": ("text.js", "text/javascript"),
+         "/sw.js": ("sw.js", "text/javascript"), "/manifest.json": ("manifest.json", "application/manifest+json")}
 PAGES = {path: ((HERE / name).read_text(encoding="utf-8"), kind)
          for path, (name, kind) in FILES.items()}
+ICONS = {f"/icon-{n}.png": base64.b64encode((HERE / f"icon-{n}.png").read_bytes()).decode()
+         for n in (192, 512)}
 URDU = telegram.urdu_names(PAGES["/text.js"][0])
 _memory = {"data": None, "tried_at": 0.0, "lab": None, "lab_at": 0.0,
-           "real": (None, None)}
+           "real": (None, None), "push": None}
 _s3 = None
 
 
@@ -185,13 +191,44 @@ def get_evidence():
     return json.dumps(out)
 
 
-def telegram_reply(event):
-    """Telegram sends a message, and our answer goes back in the same request."""
+def pusher():
+    if _memory.get("push") is None:
+        _memory["push"] = push.Push(s3(), BUCKET)
+    return _memory["push"]
+
+
+def sent_values(event):
+    """The JSON that came with a request."""
     body = event.get("body") or "{}"
     if event.get("isBase64Encoded"):
         body = base64.b64decode(body)
+    values = json.loads(body)
+    return values if isinstance(values, dict) else {}
+
+
+def push_reply(path, event):
+    if path == "/api/push/key":
+        return reply(200, json.dumps({"key": pusher().public_key()}), cache=0)
+    if event.get("requestContext", {}).get("http", {}).get("method", "POST") != "POST":
+        return reply(405, json.dumps({"error": "Use POST"}), cache=0)
     try:
-        answer = telegram.answer(json.loads(body), get_predictions(), URDU)
+        v = sent_values(event)
+        endpoint = str(v.get("endpoint", ""))
+        if path == "/api/push/on":
+            ok = pusher().subscribe(endpoint, str(v.get("city")), str(v.get("lang")))
+            return reply(200 if ok else 400, json.dumps({"ok": ok}), cache=0)
+        if path == "/api/push/off":
+            pusher().stop(endpoint)
+            return reply(200, json.dumps({"ok": True}), cache=0)
+    except ValueError:
+        return reply(400, json.dumps({"ok": False}), cache=0)
+    return reply(404, json.dumps({"error": "Page not found"}))
+
+
+def telegram_reply(event):
+    """Telegram sends a message, and our answer goes back in the same request."""
+    try:
+        answer = telegram.answer(sent_values(event), get_predictions(), URDU)
     except Exception as e:  # always say "received", or Telegram repeats the message for hours
         print("telegram:", type(e).__name__, e)
         answer = None
@@ -214,13 +251,27 @@ def health(data):
 def handler(event, context):
     if event.get("source") == "aws.events":  # the hourly refresh
         data = refresh()
+        try:
+            pusher().evening(data)
+        except Exception as e:  # alerts must never stop the forecasts
+            print("alerts failed:", type(e).__name__, e)
         return {"cities": len(data["cities"]), "problems": data["problems"]}
     path = event.get("rawPath", "/").rstrip("/") or "/"
     if path == "/telegram":
         return telegram_reply(event)
     if path in PAGES:
         return reply(200, *PAGES[path])
+    if path in ICONS:
+        return {"statusCode": 200, "body": ICONS[path], "isBase64Encoded": True,
+                "headers": {"content-type": "image/png", "cache-control": "public, max-age=86400"}}
     try:
+        if path.startswith("/api/push/"):
+            return push_reply(path, event)
+        if path == "/api/alert":
+            q = event.get("queryStringParameters") or {}
+            if q.get("city") not in CITIES or q.get("lang") not in ("en", "ur"):
+                return reply(400, json.dumps({"error": "Unknown city or language"}), cache=0)
+            return reply(200, json.dumps(push.message(get_predictions(), q["city"], q["lang"], URDU)), cache=0)
         if path == "/api/forecast":
             return reply(200, json.dumps(get_predictions()))
         if path == "/api/health":
