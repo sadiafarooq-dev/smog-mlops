@@ -11,7 +11,7 @@ from smog.config import (AIR_VARS, AQI_MAX, CITIES, HORIZON, TARGET, WEATHER_VAR
 from smog.data import AIR_URL, make_features
 from smog.explain import for_website
 
-VERSION = 4  # change this when the format of the predictions changes
+VERSION = 5  # change this when the format of the predictions changes
 LIVE_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
 
@@ -33,11 +33,11 @@ def _all_cities(url, variables, past_days, forecast_days):
 
 def live_data():
     air = _all_cities(AIR_URL, AIR_VARS, 7, 1)
-    weather = _all_cities(LIVE_WEATHER_URL, WEATHER_VARS, 7, 3)
+    weather = _all_cities(LIVE_WEATHER_URL, [*WEATHER_VARS, "wind_direction_10m"], 7, 3)
     result = {}
     for city in CITIES:
         w = weather[city]
-        fc = w.rename(columns={v: f"fc_{v}" for v in WEATHER_VARS})
+        fc = w.rename(columns={v: f"fc_{v}" for v in w})
         result[city] = w.join(fc).join(air[city])
         result[city][TARGET] = result[city][TARGET].clip(upper=AQI_MAX)
     return result

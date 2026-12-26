@@ -71,3 +71,15 @@ kills one of them on purpose. Run it with **Actions > Real air sensors and crash
 
 Sensor data: Pakistan Air Quality Initiative (hawanama.org, CC BY 4.0), US embassy monitors through AirNow,
 OpenAQ, collected in the smog-replay archive (github.com/zulfkicar/smog-replay). Values are city medians.
+
+## Does smog travel with the wind?
+
+`smog/wind.py` tests it in two ways. Without machine learning: does tomorrow's air follow a nearby city more
+strongly when the wind blows from it? With the forecast model: is the error smaller with the wind, and is it
+worse again when the wind is turned around (the control)? The live model uses the wind only if the test shows
+a clear gain. The test itself was checked on made-up worlds with and without travelling smog.
+
+## Telegram
+
+`smog/telegram.py` sends one alert to a channel every evening when a city is expected above 150. In a private chat
+the bot answers city names in English and Urdu. Nothing about its users is stored.

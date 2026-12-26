@@ -38,6 +38,8 @@ def city_name(city):
     return city.replace("_", " ").title()
 
 
+SITE_URL = "https://g7g3zzradi4fj3hotia74jwv3a0pxrlq.lambda-url.ap-southeast-2.on.aws/"
+
 TARGET = "us_aqi"      # what we predict
 HORIZON = 24           # how many hours ahead
 HISTORY_DAYS = 3 * 365 # how much past data to train on

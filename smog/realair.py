@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import ExtraTreesRegressor, HistGradientBoostingRegressor
 
+from smog import wind
 from smog.config import CITIES, WEATHER_VARS
 from smog.sensors import km
 
@@ -35,7 +36,7 @@ def nearby(values, city, hide=()):
     return np.exp((v.fillna(0) * w).sum(axis=1) / (ok * w).sum(axis=1).replace(0, np.nan))
 
 
-def features(table, weather, hide=()):
+def features(table, weather, hide=(), sign=1):
     """One row per city and time. `table` has the sensors, `weather` the hourly data.
 
     Every value was already known at that time. The weather forecast for the next
@@ -64,6 +65,8 @@ def features(table, weather, hide=()):
         x["year_sin"] = np.sin(2 * np.pi * x.index.dayofyear / 365.25)
         x["year_cos"] = np.cos(2 * np.pi * x.index.dayofyear / 365.25)
         x["hour"] = x.index.hour
+        if wind.NOW in d and wind.NEXT in d:      # which cities does the wind come from?
+            wind.add_columns(x, day, city, d, [c for c in day if c != city and c not in hide], DIST, sign)
         x["city"] = city
         out.append(x)
     return pd.concat(out).rename_axis("time").reset_index()
@@ -78,9 +81,9 @@ COLUMNS = {"own": OWN, "hidden": HIDDEN}
 START = {"own": "own_24", "hidden": "near_24"}
 
 
-def dataset(table, weather, hide=()):
+def dataset(table, weather, hide=(), sign=1):
     """Features plus the answer: the real average of the NEXT 24 hours."""
-    rows = features(table, weather, hide)
+    rows = features(table, weather, hide, sign)
     after = table.asfreq("3h").rolling(DAY, min_periods=ENOUGH).mean().shift(-DAY)
     answer = after.rename_axis("time").reset_index().melt("time", var_name="city", value_name="answer")
     rows = rows.merge(answer, on=["time", "city"]).dropna(subset=["answer", "sat_pm2_5", "near_24"])
@@ -90,8 +93,8 @@ def dataset(table, weather, hide=()):
 class RealAir:
     """Two different learners. Their average is steadier than either one."""
 
-    def __init__(self, kind):
-        self.kind, self.columns, self.start = kind, COLUMNS[kind], START[kind]
+    def __init__(self, kind, extra=()):
+        self.kind, self.columns, self.start = kind, [*COLUMNS[kind], *extra], START[kind]
 
     def fit(self, rows):
         rows = rows.dropna(subset=[self.start])
@@ -217,6 +220,18 @@ def to_aqi(pm):
     return 500
 
 
+def _wind_from(row, city, working):
+    """The wind of the next 24 hours, and the nearest city with sensors it blows from."""
+    if "wind_next_u" not in row or row[["wind_next_u", "wind_next_v"]].isna().any().any():
+        return None
+    u, v = float(row["wind_next_u"].iloc[0]), float(row["wind_next_v"].iloc[0])
+    comes_from = float(np.degrees(np.arctan2(u, v)) % 360)
+    behind = [c for c in working if c != city and DIST[city][c] <= FAR_KM
+              and np.cos(np.radians(wind.BEARING[city][c] - comes_from)) > 0.8]
+    return {"from": round(comes_from), "speed": round(float(np.hypot(u, v)), 1),
+            "city": min(behind, key=lambda c: DIST[city][c], default=None)}
+
+
 def live(table, weather, bundle, now, counts=None):
     """Forecast the next 24 hours for every city from the newest sensor readings."""
     rows = features(table, weather)
@@ -244,5 +259,6 @@ def live(table, weather, bundle, now, counts=None):
             "aqi": to_aqi(pm), "smog": bool(pm > SMOG),
             "sensors": (counts or {}).get(city), "nearest": nearest,
             "km": round(DIST[city][nearest]) if nearest else None,
-            "satellite": round(float(row["sat_pm2_5"].iloc[0]))}
+            "satellite": round(float(row["sat_pm2_5"].iloc[0])),
+            "wind": _wind_from(row, city, working)}
     return out

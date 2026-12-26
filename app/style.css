@@ -65,6 +65,10 @@ html[lang=ur] #othername{font-family:"Familjen Grotesk",sans-serif}
 #who button{border:1px solid var(--soft);background:none;border-radius:4px;padding:5px 12px;cursor:pointer;font-size:15px}
 #who button[aria-checked=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 #real{margin-top:6px}
+#alerts{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px}
+#alerts a{background:var(--ink);color:#fff;text-decoration:none;padding:7px 14px;border-radius:4px}
+#alerts a+a{background:#fffc;color:var(--ink)}
+.arrow{position:absolute;left:50%;top:50%;width:0;height:0;margin:-5px 0 0 -5px;border:5px solid transparent;border-top:0;border-bottom:9px solid #fff;filter:drop-shadow(0 0 1px #000)}
 .choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
 .choices button{border:1px solid var(--soft);background:none;border-radius:4px;padding:5px 12px;cursor:pointer;font-size:15px}
 .choices button[aria-checked=true]{background:var(--ink);color:#fff;border-color:var(--ink)}

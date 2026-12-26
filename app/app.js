@@ -120,6 +120,7 @@ function drawMap(){
     if(LABELS[c.id]&&!(small&&c.id==="gwadar")){const s=document.createElement("span");s.className="nm"+(LABELS[c.id]==="left"?" left":"");s.textContent=cityName(c.id);if(small){s.style.top="-1px";s.style[LABELS[c.id]==="left"?"insetInlineEnd":"insetInlineStart"]="24px"}e.append(s)}
     const m=L.marker([c.lat,c.lon],{title:`${cityName(c.id)}: ${show500(main(c))}, ${t("l"+l)}`,alt:cityName(c.id),icon:L.divIcon({className:"pin",html:e,iconSize:[size,size],iconAnchor:[size/2-n[0]*k,size/2-n[1]*k]})}).addTo(map);
     m.getElement().style.background=COLORS[l][0];m.getElement().style.color=COLORS[l][1];
+    const wd=real(c)?.wind;if(wd&&wd.speed>=2){const a=document.createElement("i");a.className="arrow";a.style.transform=`rotate(${wd.from+180}deg) translateY(-${size/2+7}px)`;m.getElement().append(a)}   // points where the wind blows to
     m.on("click",()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})});pins[c.id]=m;
   }
 }
@@ -140,12 +141,16 @@ function source(c){
   const r=real(c);
   return r.source==="own"?t(r.sensors===1?"src1":r.sensors?"srcOwn":"srcOwnFew",{n:r.sensors}):t("srcNear",{city:cityName(r.nearest),km:r.km});
 }
+function windText(w){
+  const way=t("w"+Math.round(w.from/45)%8);
+  return w.speed<2?t("windCalm"):w.city?t("windFrom",{way,city:cityName(w.city),s:Math.round(w.speed)}):t("windOnly",{way,s:Math.round(w.speed)});
+}
 function show(id){
   const c=data.cities.find(c=>c.id===id)||[...data.cities].sort((a,b)=>main(b)-main(a))[0],R=real(c),l=level(main(c)),pl=level(c.peak.aqi);
   current=c.id;$("city").value=c.id;$("othername").textContent=lang==="en"?URDU[c.id]:c.name;$("othername").lang=lang==="en"?"ur":"en";
   $("aqi").innerHTML=num500(main(c));$("chart-real").hidden=!R;$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
   $("when").textContent=R?t("realWhen",{day:day(R.time),hour:hour(R.time)}):t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:show500(c.now.aqi)});
-  $("real").textContent=R?t("realPm",R)+" "+(R.today!=null?t("realToday",R)+" ":"")+source(c)+".":data.real?t("realNone"):"";$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
+  $("real").textContent=R?t("realPm",R)+" "+(R.today!=null?t("realToday",R)+" ":"")+source(c)+"."+(R.wind?" "+windText(R.wind):""):data.real?t("realNone"):"";$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
   const w=$("worst");w.hidden=!!R||pl<=l;   // with real sensors, the average already leads
   if(!R&&pl>l){w.textContent=t("worse",{v:show500(c.peak.aqi),level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}
   $("haze").setAttribute("opacity",Math.min(.93,Math.max(0,(main(c)-30)/300)).toFixed(2));
@@ -164,6 +169,7 @@ function forecastPage(){
     const s=$("city");s.innerHTML="";s.setAttribute("aria-label",t("choose"));
     for(const c of [...d.cities].sort((a,b)=>cityName(a.id).localeCompare(cityName(b.id),lang))){const o=document.createElement("option");o.value=c.id;o.textContent=cityName(c.id);s.append(o)}
     s.onchange=()=>show(s.value);$("map-title").textContent=t("mapTitle",{n:d.cities.length});
+    const T=d.telegram;$("alerts").hidden=!T;if(T){$("alerts-link").href="https://t.me/"+encodeURIComponent(T.channel);$("bot-link").href="https://t.me/"+encodeURIComponent(T.bot)}
     drawMap();drawTable();const h=location.hash.slice(1);show(PAGES.includes(h)||!h?current||"lahore":h);
   }).catch(e=>{console.error(e);if(!data){$("scene").hidden=true;$("content").hidden=true;$("error").hidden=false}});
 }
@@ -200,7 +206,15 @@ async function monitoringPage(){
 }
 
 /* ---------- real sensors page ---------- */
-const bars=(rows,unit="")=>{const top=Math.max(...rows.map(r=>r[1]));return `<div class="bars">${rows.map(([n,v,on])=>`<div class="${on?"on":""}"><span>${esc(n)}</span><i style="width:${(v/top*100).toFixed(1)}%"></i><b>${unit?v+unit:v.toFixed(1)}</b></div>`).join("")}</div>`};
+const bars=(rows,unit="",digits=1)=>{const top=Math.max(...rows.map(r=>r[1]),.01);return `<div class="bars">${rows.map(([n,v,on])=>`<div class="${on?"on":""}"><span>${esc(n)}</span><i style="width:${Math.max(0,v/top*100).toFixed(1)}%"></i><b>${unit?v+unit:v.toFixed(digits)}</b></div>`).join("")}</div>`};
+function windSection(w){
+  const head=`<h2>${esc(t("wTitle"))}</h2><p class="lead">${esc(t("wSub"))}</p>`;
+  if(!w)return section(head+`<div class="status">${esc(t("wNone"))}</div>`);
+  const p=w.pairs,f=w.forecast,range=r=>t("wRange",{a:r[0],b:r[1]});
+  return section(head+`<div class="status ${p.travels?"good":""}">${esc(t(p.travels?"wYes":"wNo"))}</div>
+  <div class="pair"><div><h3>${esc(t("wPairs"))}</h3><p class="sub">${esc(t("wPairsSub",{n:p.pairs}))}</p>${bars([[t("wUp"),p.upwind.follows_percent,1],[t("wDown"),p.downwind.follows_percent]],"%")}<p class="note">${esc(t("wDiff"))} ${esc(range(p.difference_range))}</p></div>
+  <div><h3>${esc(t("wModel"))}</h3><p class="sub">${esc(t("eErr"))}</p>${bars([[t("wWith"),f.error.upwind,1],[t("wWithout"),f.error.without],[t("wControl"),f.error.downwind]],"",2)}<p class="note">${esc(t(f.helps?"wHelps":"wNoHelp",{p:f.better_percent}))} ${esc(range(f.better_range))}</p></div></div><p class="note">${esc(t("wHow"))}</p>`);
+}
 async function sensorsPage(){
   const box=$("sensors");let e,live=null;
   try{e=await load("/api/evidence")}catch(x){return failed(box)}
@@ -210,6 +224,7 @@ async function sensorsPage(){
   let s=section(`<h2 class="top">${esc(t("eTitle"))}</h2><p class="lead">${esc(t("eSub"))}</p><div class="numbers"><div><b>${less(o.error.said,o.error.satellite)}%</b>${esc(t("eLessSat"))}</div><div><b>${less(o.error.said,o.error.today)}%</b>${esc(t("eLessToday"))}</div><div><b>${wins} / ${o.cities.length}</b>${esc(t("eWins"))}</div><div><b>${o.range.inside_percent}%</b>${esc(t("eInside"))}</div></div><p class="note">${esc(t("eHow",{n:o.forecasts.toLocaleString("en"),from:date(o.from),to:date(o.to)}))}</p>`);
   s+=section(`<div class="pair"><div><h3>${esc(t("eOwn"))}</h3><p class="sub">${esc(t("eErr"))}</p>${bars([[t("eOurs"),o.error.said,1],[t("eToday"),o.error.today],[t("eNear"),o.error.nearby],[t("eSat"),o.error.satellite]])}</div><div><h3>${esc(t("eHid"))}</h3><p class="sub">${esc(t("eHidSub"))}</p>${bars([[t("eOurs"),h.error.said,1],[t("eNear"),h.error.nearby],[t("eSat"),h.error.satellite]])}</div></div>`);
   s+=section(`<h2>${esc(t("eSmog"))}</h2><p class="sub">${esc(t("eSmogSub"))}</p>${bars([[t("eOurs"),o.smog.said.caught,1],[t("eToday"),o.smog.today.caught],[t("eSat"),o.smog.satellite.caught]],"%")}<p class="note">${esc(t("eFalse",{a:o.smog.said.false_alarms,b:o.smog.today.false_alarms,c:o.smog.satellite.false_alarms}))}</p>`);
+  s+=windSection(e.wind);
   const L=live&&live.score;
   s+=section(`<h2>${esc(t("eLive"))}</h2><p class="sub">${esc(t("eLiveSub"))}</p>${L&&L.checked?`<div class="numbers"><div><b>${L.checked}</b>${esc(t("eChecked"))}</div><div><b>${L.error}</b>${esc(t("eLiveErr"))}</div><div><b>${L.same}</b>${esc(t("eLiveSame"))}</div><div><b>${L.inside_percent}%</b>${esc(t("eInside"))}</div></div>`:`<div class="status">${esc(t("eLiveWait"))}</div>`}${live?`<p class="note">${esc(t(live.rolled_back?"eRolled":"eVersion",{v:live.version,n:live.sensors}))}</p>`:""}`);
   s+=section(`<h2>${esc(t("eCities"))}</h2><div class="scroll"><table><thead><tr>${["city","eN","eOurs","eToday","eSat"].map(k=>`<th>${esc(t(k))}</th>`).join("")}</tr></thead><tbody>${[...o.cities].sort((a,b)=>b.forecasts-a.forecasts).map(c=>`<tr><td><strong>${esc(cityName(c.id))}</strong></td><td>${c.forecasts}</td><td>${c.said.toFixed(1)}</td><td>${c.today.toFixed(1)}</td><td>${c.satellite.toFixed(1)}</td></tr>`).join("")}</tbody></table></div><p class="note">${esc(t("eLimits"))}</p><p class="note">${esc(t("eCredit"))}</p>`);

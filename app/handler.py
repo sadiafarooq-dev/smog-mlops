@@ -5,9 +5,11 @@
     /api/monitoring   old forecasts compared with what really happened
     /api/lab          timeline of the parallel training, the speed tests, the crash test
     /api/evidence     how good the forecasts are against real sensors
+    /telegram         answers people who write to the Telegram bot
     /api/health       is everything working?
 Every hour AWS also calls this function to refresh and save everything.
 """
+import base64
 import io
 import json
 import os
@@ -18,7 +20,7 @@ from pathlib import Path
 
 import joblib
 
-from smog import monitor, realserve
+from smog import monitor, realserve, telegram
 from smog.predict import VERSION, live_data, predict_all
 
 BUCKET = os.environ.get("BUCKET", "")
@@ -32,6 +34,7 @@ FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css
          "/app.js": ("app.js", "text/javascript"), "/text.js": ("text.js", "text/javascript")}
 PAGES = {path: ((HERE / name).read_text(encoding="utf-8"), kind)
          for path, (name, kind) in FILES.items()}
+URDU = telegram.urdu_names(PAGES["/text.js"][0])
 _memory = {"data": None, "tried_at": 0.0, "lab": None, "lab_at": 0.0,
            "real": (None, None)}
 _s3 = None
@@ -98,6 +101,10 @@ def add_real_sensors(data, weather):
         print("no real sensors this time:", type(e).__name__, e)
         real = {"cities": {}, "info": None}
     data["real"] = real["info"]
+    try:
+        data["telegram"] = json.loads(read("models/telegram.json"))
+    except Exception:  # Telegram is not connected yet
+        data["telegram"] = None
     for c in data["cities"]:
         c["real"] = real["cities"].get(c["id"])
 
@@ -168,9 +175,27 @@ def get_lab():
 
 def get_evidence():
     try:
-        return read("models/evidence.json").decode()
+        out = json.loads(read("models/evidence.json"))
     except Exception:  # until the test runs on GitHub: the results of 25 December 2026
-        return (HERE / "evidence.json").read_text()
+        out = json.loads((HERE / "evidence.json").read_text())
+    try:
+        out["wind"] = json.loads(read("models/wind.json"))
+    except Exception:
+        out["wind"] = None
+    return json.dumps(out)
+
+
+def telegram_reply(event):
+    """Telegram sends a message, and our answer goes back in the same request."""
+    body = event.get("body") or "{}"
+    if event.get("isBase64Encoded"):
+        body = base64.b64decode(body)
+    try:
+        answer = telegram.answer(json.loads(body), get_predictions(), URDU)
+    except Exception as e:  # always say "received", or Telegram repeats the message for hours
+        print("telegram:", type(e).__name__, e)
+        answer = None
+    return reply(200, json.dumps(answer or {}), cache=0)
 
 
 def reply(status, body, kind="application/json", cache=60):
@@ -191,6 +216,8 @@ def handler(event, context):
         data = refresh()
         return {"cities": len(data["cities"]), "problems": data["problems"]}
     path = event.get("rawPath", "/").rstrip("/") or "/"
+    if path == "/telegram":
+        return telegram_reply(event)
     if path in PAGES:
         return reply(200, *PAGES[path])
     try:
