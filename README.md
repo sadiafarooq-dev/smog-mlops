@@ -30,7 +30,7 @@ An Android app shows the same live website.
 | `app/` | The website, the hourly work on AWS Lambda, and the finished Android app (`clearsky.apk`) |
 | `android/` | Source code of the Android app |
 | `aws/` | Setup and deployment on AWS |
-| `tests/` | 69 automatic tests |
+| `tests/` | 73 automatic tests |
 | `data/` | Readings of the real sensors |
 | `.github/workflows/` | The daily automatic jobs |
 
@@ -75,7 +75,7 @@ its answer, not what causes smog.
 Needs Python 3.13. We ran it on Linux, the same system as the cloud machines.
 
     pip install -r requirements.txt
-    python -m pytest -q                             # all 69 tests, about 2 minutes
+    python -m pytest -q                             # all 73 tests, about 2 minutes
     python -m smog.benchmark --workers 1 2 4        # parallel speedup, about 2 minutes, made-up data
     python -m smog.train --city lahore              # trains 18 models for Lahore, needs internet
 
@@ -98,6 +98,7 @@ hold 80% of real values and held 81%. For a city whose own sensors are hidden fr
 error is 32.0. Most sensors are low-cost and small cities have only one or two.
 
 - `smog/realtrain.py` new readings and a new model every day. It goes live only if it beats "same as today".
+- When a sensor report arrives incomplete, `smog/realserve.py` asks for it again. A city also works alone when all others are silent.
 - `smog/realserve.py` live forecasts, checks against the sensors, and automatic rollback of a bad model.
 
 ## Shared queue and crash test

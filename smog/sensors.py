@@ -18,6 +18,7 @@ URL = "https://hawanama.org/api/v1/open/forecast/hourly/"
 SEED = Path(__file__).parents[1] / "data" / "sensors.csv.gz"
 RADIUS_KM = 25     # a sensor belongs to a city when it is this close
 STEP = pd.Timedelta(hours=3)
+FRESH_H = 3        # one report every 3 hours, so a reading up to 3 hours old still belongs to it
 STUCK = 985        # monitors show this value when they are broken
 
 
@@ -33,7 +34,7 @@ def city_values(run):
     found = {}
     for s in run["stations"]:
         v, age = s.get("last_obs"), s.get("obs_age_h")
-        if v is None or age is None or age > 1 or not 0 < v < STUCK:
+        if v is None or age is None or age > FRESH_H or not 0 < v < STUCK:
             continue
         here = (s["latitude"], s["longitude"])
         city = min(CITIES, key=lambda c: km(CITIES[c], here))

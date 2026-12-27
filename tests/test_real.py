@@ -122,3 +122,36 @@ def test_live_forecast_and_automatic_rollback(world):
     assert x["gwadar"]["source"] == "none"            # no sensors within 150 km: we say so
     saved = realserve.newest_table(read, clock["now"], fetch)[0]
     assert (saved.index.to_series().diff().dropna() == sensors.STEP).all()   # no gaps
+
+
+def test_a_city_works_alone_when_all_others_are_silent(world):
+    table, weather = world
+    t = table.copy()
+    t.loc[t.index[-6:], [c for c in t if c != "lahore"]] = np.nan     # only Lahore still sends data
+    bundle = {"own": Fixed("own", 1), "hidden": Fixed("hidden", 1),
+              "range": {k: {"low": 0.7, "high": 1.4} for k in ("own", "hidden")}}
+    bundle["own"].start = "near_24"        # this column was empty before the fix
+    r = realair.live(t, weather, bundle, t.index[-1])
+    assert r["lahore"]["source"] == "own" and r["lahore"]["pm"] > 0
+
+
+def test_late_reports_are_asked_for_again(world):
+    table, _ = world
+    t = table.copy()
+    late = t.index[-3]
+    t.loc[late, :] = np.nan
+    asked = []
+
+    def fetch(when):
+        asked.append(when)
+        return {"stations": [{"latitude": CITIES[c][0], "longitude": CITIES[c][1], "last_obs": 80.0, "obs_age_h": 2.0}
+                             for c in SOME]}
+    out = realserve.refill(t, fetch)
+    assert asked == [late] and (out.loc[late, list(SOME)] == 80).all()
+    assert realserve.refill(out, fetch) is out and len(asked) == 1     # nothing is asked twice
+
+
+def test_only_fresh_readings_count():
+    here = {"latitude": CITIES["lahore"][0], "longitude": CITIES["lahore"][1]}
+    run = {"stations": [{**here, "last_obs": 100.0, "obs_age_h": 2.0}, {**here, "last_obs": 900.0, "obs_age_h": 20.0}]}
+    assert sensors.city_values(run) == {"lahore": (100.0, 1)}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClearSky Pakistan</title>
 <meta name="description" content="Air quality forecasts for 30 cities in Pakistan, 24 hours ahead.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23bcd3df'/><circle cx='22' cy='10' r='5' fill='%23fbe7b0'/><path d='M0 32V20h6v-6h5v6h4c0-5 8-5 8 0h9v12z' fill='%2322383f'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='%23bcd3df'/><circle cx='352' cy='150' r='72' fill='%23f0b24a'/><g fill='%2316262e'><path d='M104 420V214l17-36 17 36v206zM374 420V262l17-36 17 36v158z'/><path d='M158 420V330c0-60 58-88 98-122 40 34 98 62 98 122v90z'/><path d='M249 172h14v50h-14z'/></g><g fill='%23fff'><rect x='44' y='330' width='296' height='30' rx='15'/><rect x='176' y='382' width='292' height='30' rx='15'/><rect x='82' y='434' width='270' height='30' rx='15'/></g></svg>">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -15,11 +15,11 @@
 <meta name="theme-color" content="#16262e">
 </head>
 <body>
-<header class="wrap">
-  <h1 data-t="title"></h1>
-  <nav><a href="#" data-page="forecast" data-t="navForecast"></a><a href="#monitoring" data-page="monitoring" data-t="navMonitor"></a><a href="#sensors" data-page="sensors" data-t="navSensors"></a><a href="#lab" data-page="lab" data-t="navLab"></a></nav>
+<header><div class="wrap">
+  <a class="brand" href="#" data-page="forecast"><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#bcd3df"/><circle cx="352" cy="150" r="72" fill="#f0b24a"/><g fill="#16262e"><path d="M104 420V214l17-36 17 36v206zM374 420V262l17-36 17 36v158z"/><path d="M158 420V330c0-60 58-88 98-122 40 34 98 62 98 122v90z"/><path d="M249 172h14v50h-14z"/></g><g fill="#fff"><rect x="44" y="330" width="296" height="30" rx="15"/><rect x="176" y="382" width="292" height="30" rx="15"/><rect x="82" y="434" width="270" height="30" rx="15"/></g></svg><span><h1 data-t="title"></h1><small data-t="brandSub"></small></span></a>
+  <nav><a href="#" data-page="forecast" data-t="navForecast"></a><a href="#cities" data-page="cities" data-t="navCities"></a><a href="#monitoring" data-page="about" data-t="navAbout"></a></nav>
   <button id="lang" type="button" data-t="other"></button>
-</header>
+</div></header>
 
 <div id="forecast" class="page">
   <section id="scene">
@@ -30,49 +30,74 @@
       <path fill="#22383f" d="M0 395h70v-24h80v24h110v-36h60v36h150v-20h90v20h160v-30h70v30h140v-24h90v24h180v35H0z"/>
       <rect id="haze" width="1200" height="430" fill="#c9bfae" opacity="0"/>
     </svg>
-    <div class="wrap">
-      <div class="place"><select id="city"></select><span id="othername"></span></div>
-      <div class="big panel"><div id="aqi">–</div><div class="verdict"><span class="tag" id="tag"></span><p id="when"></p><p id="real"></p><p id="advice"></p></div></div>
-      <p id="worst" hidden></p>
-      <p id="dust" class="panel" hidden></p>
-      <p id="bell" hidden><button id="bell-on" type="button"></button> <button id="bell-off" type="button" data-t="aOff" hidden></button> <span id="bell-text" role="status"></span></p>
-      <p id="alerts" hidden><a id="alerts-link" target="_blank" rel="noopener" data-t="tgJoin"></a> <a id="bot-link" target="_blank" rel="noopener" data-t="tgAsk"></a></p>
-      <p id="updated" role="status" data-t="loading"></p>
+    <div class="wrap promise"><h2 data-t="promise"></h2><p data-t="promiseSub"></p></div>
+    <div class="wrap hero">
+      <div class="card">
+        <div class="top-row"><label for="city" data-t="yourCity"></label><button id="near" type="button" data-t="nearMe" hidden></button></div>
+        <div class="place"><select id="city"></select><span id="othername"></span></div>
+        <p id="near-text" role="status"></p>
+        <p class="next" data-t="next24"></p>
+        <div class="big"><div id="aqi">–</div><div class="verdict"><span class="tag" id="tag"></span><p id="trend"></p></div></div>
+        <div id="scale" dir="ltr" aria-hidden="true"></div>
+        <p id="advice"></p>
+        <p id="worst" hidden></p>
+        <p id="dust" hidden></p>
+        <p class="share"><a id="share" target="_blank" rel="noopener" data-t="share"></a></p>
+        <details><summary data-t="basis"></summary><p id="when"></p><p id="real"></p></details>
+        <p id="updated" role="status" data-t="loading"></p>
+      </div>
+      <div class="todo" id="todo" hidden>
+        <h2 data-t="doTitle"></h2>
+        <ul>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div><strong data-t="doOut"></strong><p id="do-out"></p></div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9c4-3 10-3 14 0v5c-3 5-11 5-14 0zM5 10H2v3l3 1M19 10h3v3l-3 1M9 11h6M9 14h6"/></svg><div><strong data-t="doMask"></strong><p id="do-mask"></p></div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M12 8v7M12 15l-4 6M12 15l4 6M5 11l7-1 7 1"/></svg><div><strong data-t="doKids"></strong><p id="do-kids"></p></div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM12 3v18M4 12h16"/></svg><div><strong data-t="doHome"></strong><p id="do-home"></p></div></li>
+        </ul>
+        <p id="bell" hidden><button id="bell-on" type="button"></button> <button id="bell-off" type="button" data-t="aOff" hidden></button> <span id="bell-text" role="status"></span></p>
+        <p id="alerts" hidden><a id="alerts-link" target="_blank" rel="noopener" data-t="tgJoin"></a> <a id="bot-link" target="_blank" rel="noopener" data-t="tgAsk"></a></p>
+      </div>
     </div>
   </section>
   <div class="wrap grid" id="content" hidden>
+    <section class="wide"><h2 data-t="useTitle"></h2>
+      <ol class="use"><li><strong data-t="use1"></strong><p data-t="use1t"></p></li><li><strong data-t="use2"></strong><p data-t="use2t"></p></li><li id="use-alert"><strong data-t="use3"></strong><p data-t="use3t"></p></li></ol>
+    </section>
+    <section class="wide" id="quick-box"><h2 data-t="quick"></h2><div id="quick"></div></section>
     <section class="wide">
+      <h2 data-t="outTitle"></h2><p class="sub" data-t="outSub"></p>
+      <div id="who" role="radiogroup"></div><div id="strip" dir="ltr"></div><div id="out"></div>
+    </section>
+    <details class="wide" id="details"><summary data-t="moreTitle"></summary>
+    <section>
       <h2 id="chart-title"></h2><p class="sub" data-t="chartSub"></p><p class="sub" id="chart-real" data-t="chartReal" hidden></p>
       <div id="chart" class="chart"></div>
       <div class="key"><span><i></i><b data-t="past"></b></span><span><i class="f"></i><b data-t="future"></b></span><span><i class="b"></i><b data-t="band"></b></span></div>
     </section>
     <section><h2 data-t="whyTitle"></h2><p class="sub" id="why-sub"></p><div id="why"></div></section>
-    <section>
-      <h2 data-t="outTitle"></h2><p class="sub" data-t="outSub"></p>
-      <div id="who" role="radiogroup"></div><div id="strip" dir="ltr"></div><div id="out"></div>
-    </section>
-    <section class="wide"><h2 id="map-title"></h2><p class="sub" data-t="mapSub"></p><div id="map" dir="ltr"></div></section>
-    <section class="wide">
-      <h2 data-t="tableTitle"></h2>
-      <div class="scroll"><table><thead><tr><th data-t="city"></th><th data-t="thNext"></th><th data-t="thPm"></th><th data-t="thRange"></th><th data-t="thFrom"></th></tr></thead><tbody id="rows"></tbody></table></div>
-      <button id="more" class="plain" type="button"></button>
-    </section>
-    <section class="wide"><h2 data-t="howTitle"></h2>
-      <div class="three"><div><strong data-t="h1"></strong><p data-t="h1t"></p></div><div><strong data-t="h2"></strong><p data-t="h2t"></p></div><div><strong data-t="h3"></strong><p data-t="h3t"></p></div></div>
-    </section>
+    </details>
     <section class="wide" id="get"><h2 data-t="gTitle"></h2><p class="sub" data-t="gSub"></p>
       <p class="get"><a id="get-apk" class="main" href="/clearsky.apk" download="ClearSky-Pakistan.apk" data-t="gApk"></a> <button id="get-web" type="button" data-t="gInstall" hidden></button></p>
-      <p class="note" id="get-how" data-t="gHow"></p>
+      <p class="note" id="get-how" data-t="gApple" hidden></p>
     </section>
   </div>
   <div class="wrap error" id="error" hidden><h2 data-t="errTitle"></h2><p data-t="errText"></p></div>
 </div>
 
+<div id="cities" class="page wrap" hidden>
+    <section><h2 id="map-title" class="top"></h2><p class="sub" data-t="mapSub"></p><div id="map" dir="ltr"></div></section>
+    <section>
+      <h2 data-t="tableTitle"></h2>
+      <div class="scroll"><table><thead><tr><th data-t="city"></th><th data-t="thNext"></th><th data-t="thDo"></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <button id="more" class="plain" type="button"></button>
+    </section>
+</div>
+<div class="wrap" id="tabs" hidden><nav><a href="#monitoring" data-tab="monitoring">MLOps</a><a href="#sensors" data-tab="sensors" data-t="navSensors"></a><a href="#lab" data-tab="lab" data-t="navLab"></a></nav></div>
 <div id="monitoring" class="page wrap" hidden></div>
 <div id="sensors" class="page wrap" hidden></div>
 <div id="lab" class="page wrap" hidden></div>
 
-<footer><div class="wrap"><span data-t="foot"></span> <a href="https://github.com/sadiafarooq-dev/smog-mlops" data-t="code"></a></div></footer>
+<footer><div class="wrap"><span data-t="title"></span><span><a href="#monitoring" data-t="navAbout"></a> <a href="#sensors" data-t="sources"></a></span></div></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/text.js"></script>
 <script src="/app.js"></script>

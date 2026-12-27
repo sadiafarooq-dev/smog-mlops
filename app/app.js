@@ -17,7 +17,7 @@ function hour(x){
 }
 const day=x=>new Date(x).toLocaleDateString(lang==="ur"?"ur-PK-u-nu-latn":"en-GB",{timeZone:"Asia/Karachi",weekday:"long"});
 const shortDay=x=>lang==="ur"?day(x):day(x).slice(0,3);
-const PAGES=["monitoring","sensors","lab"];
+const ABOUT=["monitoring","sensors","lab"],PAGES=["cities",...ABOUT];   // the project pages are apart from the user pages
 const cache={};
 const load=p=>cache[p]??=fetch(p).then(r=>{if(!r.ok)throw Error(p+" "+r.status);return r.json()}).catch(e=>{delete cache[p];throw e});
 let data,map,pins={},current,who=0,all=false,machine=0;
@@ -87,14 +87,49 @@ function drawWhy(c){
     const small=r.value!=null&&TEXT.en[k]?`<small>${esc(t(k,r))}</small>`:"";
     return `<div class="reason"><div>${esc(t("g_"+r.group))}${small}</div><div class="bar"><i class="${up?"up":"down"}" style="width:${w}%;${up?"left:50%":"right:50%"}"></i><b style="${up?`left:calc(50% + ${w}% + 6px)`:`right:calc(50% + ${w}% + 6px)`}">${up?"+":"−"}${Math.abs(r.effect)}</b></div></div>`}).join("")+`<p class="note">${esc(t("whyNote"))}</p>`;
 }
+const bestTime=c=>{          // the two cleanest hours between 6 am and 10 pm
+  const f=c.forecast.times.map((x,i)=>({x:+new Date(x),v:c.forecast.aqi[i]}));let best=null;
+  for(let i=0;i+1<f.length;i++){const h=pkHour(f[i].x);if(h<6||h>20)continue;const v=(f[i].v+f[i+1].v)/2;if(!best||v<best.v)best={i,v,from:f[i].x,to:f[i].x+2*HOUR}}
+  return best;
+};
+const ENDS=[0,50,100,150,200,300,500];
+function drawScale(v){
+  const l=level(v),at=Math.min(100,(l+(Math.min(v,500)-ENDS[l])/(ENDS[l+1]-ENDS[l]))/6*100);
+  $("scale").innerHTML=`<b style="left:${at.toFixed(1)}%"></b><div>${COLORS.map(c=>`<i style="background:${c[0]}"></i>`).join("")}</div><p>${ENDS.map(e=>`<span>${e}</span>`).join("")}</p>`;
+}
+function drawTodo(c,l){
+  const b=bestTime(c);$("todo").hidden=false;
+  $("do-out").textContent=b?t(l>=4?"doOutBad":"doOutAt",{from:hour(b.from),to:hour(b.to)}):"";
+  $("share").href="https://wa.me/?text="+encodeURIComponent(t("shareText",{city:cityName(c.id),v:show500(main(c)),level:lang==="en"?t("l"+l).toLowerCase():t("l"+l),from:b?hour(b.from):"",to:b?hour(b.to):""})+" "+location.origin+"/#"+c.id);
+  for(const k of ["mask","kids","home"])$("do-"+k).textContent=t(k+l);
+}
+const QUICK=["karachi","lahore","faisalabad","islamabad","multan","peshawar","quetta","hyderabad"];
+function drawQuick(){
+  $("quick").innerHTML="";
+  for(const id of QUICK){
+    const c=data.cities.find(c=>c.id===id);if(!c)continue;
+    const l=level(main(c)),b=document.createElement("button"),n=document.createElement("b"),s=document.createElement("span");
+    b.type="button";b.dataset.id=id;n.innerHTML=num500(main(c));n.style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;s.textContent=cityName(id);
+    b.title=t("l"+l);b.append(n,s);b.onclick=()=>{show(id);scrollTo({top:0,behavior:"smooth"})};$("quick").append(b);
+  }
+}
+/* The position stays in the browser. It is never sent to us. */
+const near=$("near");near.hidden=!navigator.geolocation||/ClearSkyApp/.test(navigator.userAgent);
+near.onclick=()=>{
+  const say=x=>$("near-text").textContent=x;if(!data)return;say(t("nearWait"));
+  navigator.geolocation.getCurrentPosition(p=>{
+    const R=Math.PI/180,{latitude:a,longitude:o}=p.coords;
+    const km=c=>12742*Math.asin(Math.sqrt(Math.sin((c.lat-a)*R/2)**2+Math.cos(a*R)*Math.cos(c.lat*R)*Math.sin((c.lon-o)*R/2)**2));
+    const c=data.cities.reduce((x,y)=>km(y)<km(x)?y:x);show(c.id);say(t("nearDone",{city:cityName(c.id),km:Math.round(km(c))}));
+  },()=>say(t("nearNo")),{timeout:10000,maximumAge:600000});
+};
 function drawOut(c){
   $("who").innerHTML="";
   for(let i=0;i<5;i++){const b=document.createElement("button");b.type="button";b.textContent=t("p"+i);b.setAttribute("role","radio");b.setAttribute("aria-checked",i===who);b.onclick=()=>{who=i;drawOut(c);$("who").children[i].focus()};$("who").append(b)}
   const f=c.forecast.times.map((x,i)=>({x:+new Date(x),v:c.forecast.aqi[i]}));
-  let best=null;
-  for(let i=0;i+1<f.length;i++){const h=pkHour(f[i].x);if(h<6||h>20)continue;const v=(f[i].v+f[i+1].v)/2;if(!best||v<best.v)best={i,v}}
+  const best=bestTime(c);
   const lo=Math.min(...f.map(p=>p.v)),hi=Math.max(...f.map(p=>p.v)),shade=v=>real(c)?`hsl(203 42% ${Math.round(84-54*(v-lo)/Math.max(1,hi-lo))}%)`:COLORS[level(v)][0];   // darker = dirtier than the other hours
-  $("strip").innerHTML=`<div class="cells">${f.map((p,i)=>`<i class="${best&&(i===best.i||i===best.i+1)?"best":""}" style="background:${shade(p.v)}" title="${esc(shortDay(p.x)+" "+hour(p.x)+": "+p.v)}"></i>`).join("")}</div><div class="hours"><span>${esc(hour(f[0].x))}</span><span>${esc(hour(f[11].x))}</span><span>${esc(hour(f[23].x))}</span></div>`;
+  $("strip").innerHTML=`<div class="cells">${f.map((p,i)=>`<i class="${best&&(i===best.i||i===best.i+1)?"best":""}" style="background:${shade(p.v)}" title="${esc(shortDay(p.x)+" "+hour(p.x)+": "+p.v)}"></i>`).join("")}</div><div class="hours">${f.map((p,i)=>`<span>${i%(innerWidth<=820?6:3)===0?esc(hour(p.x)):""}</span>`).join("")}</div>`;
   const out=$("out");out.innerHTML="";if(!best)return;
   const r=real(c),l=r?level(r.aqi):level(Math.round(best.v)),tip=who===0?[0,0,1,2,3,4][l]:[0,1,2,3,4,4][l];
   const add=(tag,x)=>{const e=document.createElement(tag);e.textContent=x;out.append(e)};
@@ -121,18 +156,18 @@ function drawMap(){
     const m=L.marker([c.lat,c.lon],{title:`${cityName(c.id)}: ${show500(main(c))}, ${t("l"+l)}`,alt:cityName(c.id),icon:L.divIcon({className:"pin",html:e,iconSize:[size,size],iconAnchor:[size/2-n[0]*k,size/2-n[1]*k]})}).addTo(map);
     m.getElement().style.background=COLORS[l][0];m.getElement().style.color=COLORS[l][1];
     const wd=real(c)?.wind;if(wd&&wd.speed>=2){const a=document.createElement("i");a.className="arrow";a.style.transform=`rotate(${wd.from+180}deg) translateY(-${size/2+7}px)`;m.getElement().append(a)}   // points where the wind blows to
-    m.on("click",()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})});pins[c.id]=m;
+    m.on("click",()=>{location.hash=c.id});pins[c.id]=m;
   }
 }
 function drawTable(){
   const rows=[...data.cities].sort((a,b)=>main(b)-main(a)),body=$("rows");body.innerHTML="";
   const td=(r,x)=>{const e=document.createElement("td");if(x!=null)e.textContent=x;r.append(e);return e};
   for(const c of all?rows:rows.slice(0,10)){
-    const r=document.createElement("tr"),b=document.createElement("button"),l=level(main(c)),d=document.createElement("span"),R=real(c),v=document.createElement("span");
-    r.dataset.id=c.id;b.type="button";b.textContent=cityName(c.id);b.onclick=()=>{show(c.id);scrollTo({top:0,behavior:"smooth"})};
+    const r=document.createElement("tr"),b=document.createElement("button"),l=level(main(c)),d=document.createElement("span"),v=document.createElement("span");
+    r.dataset.id=c.id;b.type="button";b.textContent=cityName(c.id);b.onclick=()=>{location.hash=c.id};
     td(r).append(b);d.className="dot";d.style.background=COLORS[l][0];
     v.innerHTML=num500(main(c));td(r).append(d,v,lang==="en"?", "+t("l"+l).toLowerCase():"، "+t("l"+l));
-    td(r,R?R.pm:"–");td(r,R?t("range2",R):"–");td(r,R?source(c):t("srcNone"));
+    td(r,t("a"+l));
     r.classList.toggle("on",c.id===current);body.append(r);
   }
   $("more").textContent=all?t("showLess"):t("showAll",{n:rows.length});$("more").hidden=rows.length<=10;
@@ -187,16 +222,20 @@ function windText(w){
 }
 function show(id){
   const c=data.cities.find(c=>c.id===id)||[...data.cities].sort((a,b)=>main(b)-main(a))[0],R=real(c),l=level(main(c)),pl=level(c.peak.aqi);
-  current=c.id;$("city").value=c.id;$("othername").textContent=lang==="en"?URDU[c.id]:c.name;$("othername").lang=lang==="en"?"ur":"en";
+  if(current!==c.id)$("near-text").textContent="";current=c.id;$("city").value=c.id;$("othername").textContent=lang==="en"?URDU[c.id]:c.name;$("othername").lang=lang==="en"?"ur":"en";
   $("aqi").innerHTML=num500(main(c));$("chart-real").hidden=!R;$("tag").textContent=t("l"+l);$("tag").style.cssText=`background:${COLORS[l][0]};color:${COLORS[l][1]}`;
   $("when").textContent=R?t("realWhen",{day:day(R.time),hour:hour(R.time)}):t("expected",{day:day(c.tomorrow.time),hour:hour(c.tomorrow.time),now:show500(c.now.aqi)});
   bell(c.id).catch(e=>console.warn(e));
+  const before=R?R.today:c.now.aqi,after=R?R.pm:c.tomorrow.aqi,k=R?0:1;
+  $("trend").textContent=before?t((after<before*.9?"better":after>before*1.1?"worse":"same")+k):"";
+  drawScale(main(c));drawTodo(c,l);
+  document.querySelectorAll("#quick button").forEach(b=>b.classList.toggle("on",b.dataset.id===c.id));
   $("real").textContent=R?t("realPm",R)+" "+(R.today!=null?t("realToday",R)+" ":"")+source(c)+"."+(R.wind?" "+windText(R.wind):""):data.real?t("realNone"):"";$("dust").hidden=!c.dust;$("dust").textContent=t("dust");$("advice").textContent=t("a"+l);
   const w=$("worst");w.hidden=!!R||pl<=l;   // with real sensors, the average already leads
   if(!R&&pl>l){w.textContent=t("worse",{v:show500(c.peak.aqi),level:lang==="en"?t("l"+pl).toLowerCase():t("l"+pl),day:day(c.peak.time),hour:hour(c.peak.time),advice:t("a"+pl)});w.style.background=COLORS[pl][0];w.style.color=COLORS[pl][1]}
   $("haze").setAttribute("opacity",Math.min(.93,Math.max(0,(main(c)-30)/300)).toFixed(2));
   $("chart-title").textContent=t("chartTitle",{city:cityName(c.id)});
-  drawForecast(c);drawWhy(c);drawOut(c);
+  drawDetails();drawOut(c);
   document.querySelectorAll("#rows tr").forEach(r=>r.classList.toggle("on",r.dataset.id===c.id));
   for(const k in pins){pins[k].getElement()?.classList.toggle("on",k===c.id);pins[k].setZIndexOffset(k===c.id?1000:0)}
   if(!PAGES.includes(location.hash.slice(1)))try{history.replaceState(null,"","#"+c.id)}catch(e){}
@@ -209,10 +248,17 @@ function forecastPage(){
     up.classList.toggle("old",mins>180);if(mins>180)up.textContent+=" "+t("delayed");
     const s=$("city");s.innerHTML="";s.setAttribute("aria-label",t("choose"));
     for(const c of [...d.cities].sort((a,b)=>cityName(a.id).localeCompare(cityName(b.id),lang))){const o=document.createElement("option");o.value=c.id;o.textContent=cityName(c.id);s.append(o)}
-    s.onchange=()=>show(s.value);$("map-title").textContent=t("mapTitle",{n:d.cities.length});
+    s.onchange=()=>show(s.value);
     const T=d.telegram;$("alerts").hidden=!T;if(T){$("alerts-link").href="https://t.me/"+encodeURIComponent(T.channel);$("bot-link").href="https://t.me/"+encodeURIComponent(T.bot)}
-    drawMap();drawTable();const h=location.hash.slice(1);show(PAGES.includes(h)||!h?current||"lahore":h);
+    drawQuick();const h=location.hash.slice(1);show(PAGES.includes(h)||!h?current||"lahore":h);
   }).catch(e=>{console.error(e);if(!data){$("scene").hidden=true;$("content").hidden=true;$("error").hidden=false}});
+}
+/* The graph and the reasons are drawn only when somebody opens them. */
+function drawDetails(){const c=data&&data.cities.find(c=>c.id===current);if(c&&$("details").open){drawForecast(c);drawWhy(c)}}
+$("details").ontoggle=drawDetails;
+async function citiesPage(){
+  try{data=await load("/api/forecast")}catch(e){$("map-title").textContent=t("errTitle");$("map").textContent=t("errText");return}
+  $("map-title").textContent=t("mapTitle",{n:data.cities.length});drawMap();drawTable();
 }
 $("more").onclick=()=>{all=!all;drawTable()};
 
@@ -220,14 +266,28 @@ $("more").onclick=()=>{all=!all;drawTable()};
 const section=(html,cls="")=>`<section class="${cls}">${html}</section>`;
 const failed=box=>{box.innerHTML=section(`<h2 class="top">${esc(t("errTitle"))}</h2><p>${esc(t("errText"))}</p>`)};
 let mCity;
+/* The six steps of the MLOps system, with values from right now. */
+async function pipeline(){
+  const get=p=>load(p).catch(()=>null),[f,lab,m]=await Promise.all([get("/api/forecast"),get("/api/lab"),get("/api/monitoring")]);
+  const r=f&&f.real,T=lab&&lab.timeline,mins=f?Math.max(0,Math.round((Date.now()-new Date(f.generated_at))/6e4)):null,checks=m?m.checks_24+m.checks_6:0;
+  const at=x=>({day:day(x),hour:hour(x)}),steps=[];
+  steps.push(r?[1,t("st1",{n:r.sensors}),t("p1t",at(r.time))]:[0,t("p1no"),t("p1not")]);
+  steps.push(T?[Date.now()/1000-T.started_at<48*3600,t("st2",{n:T.machines.reduce((a,x)=>a+x.tasks.length,0),s:Math.round(Math.max(...T.machines.flatMap(x=>Object.values(x.phases).map(p=>p.ended))))}),t("p2t",{m:T.machines.length,...at(T.started_at*1000)})]:[0,t("p2no"),""]);
+  steps.push(r?[1,t("st3"),t("p3t",{v:r.version})]:[0,t("p3no"),""]);
+  steps.push(f?[mins<=180,t("st4",{c:f.cities.length}),t("p4t",{n:mins})]:[0,t("errTitle"),""]);
+  steps.push(checks?[!m.warnings.length,t("st5",{n:checks.toLocaleString("en")}),t("p5t",{w:m.warnings.length})]:[1,t("p5no"),t("mWaitText")]);
+  steps.push([1,t(r&&r.rolled_back?"p6on":"st6"),t("p6t")]);
+  const bad=steps.filter(s=>!s[0]).length;
+  return section(`<h2 class="top">${esc(t("pTitle"))}</h2><p class="lead">${esc(t("pSub"))}</p><div class="status ${bad?"warning":"good"}">${esc(bad?t("pBad",{n:bad}):t("pOk"))}</div><ol class="pipe">${steps.map((s,i)=>`<li class="${s[0]?"":"bad"}"><span>${i+1}. ${esc(t(`p${i+1}n`))}</span><strong>${esc(s[1])}</strong><p>${esc(s[2])}</p></li>`).join("")}</ol><p class="note"><a href="https://github.com/sadiafarooq-dev/smog-mlops" target="_blank" rel="noopener">${esc(t("code"))}</a></p>`);
+}
 async function monitoringPage(){
-  const box=$("monitoring");let d;
-  try{d=await load("/api/monitoring")}catch(e){box.innerHTML=section(`<h2 class="top">${esc(t("mTitle"))}</h2><p class="lead">${esc(t("mSub"))}</p><div class="status"><strong>${esc(t("mWait"))}</strong><p>${esc(t("mWaitText"))}</p></div>`);return}
+  const box=$("monitoring"),pipe=await pipeline();let d;
+  try{d=await load("/api/monitoring")}catch(e){box.innerHTML=pipe+section(`<h2>${esc(t("mTitle"))}</h2><p class="lead">${esc(t("mSub"))}</p><div class="status"><strong>${esc(t("mWait"))}</strong><p>${esc(t("mWaitText"))}</p></div>`);return}
   const num=(v,k)=>`<div><b>${v==null?"–":v}</b>${esc(t(k))}</div>`,judged=d.cities.some(c=>c.status!=="collecting");
   const none=!d.checks_24&&!d.checks_6;
   const state=none?["","<strong>"+esc(t("mWait"))+"</strong><p>"+esc(t("mWaitText"))+"</p>"]:d.warnings.length?["warning",esc(t("mWarn",{list:d.warnings.map(cityName).join(lang==="ur"?"، ":", ")}))]:judged?["good",esc(t("mGood"))]:["",esc(t("mEarly",{n:d.enough}))];
   const unusual=d.cities.filter(c=>c.unusual.length);
-  let h=section(`<h2 class="top">${esc(t("mTitle"))}</h2><p class="lead">${esc(t("mSub"))}</p>${none?"":`<div class="numbers">${num(d.error_24,"m24")}${num(d.error_guess,"mg")}${num(d.tested,"mt")}${num(d.error_6,"m6")}</div>`}<div class="status ${state[0]}">${state[1]}</div>${none?"":`<p class="note">${esc(t("mCount",{n:d.checks_24+d.checks_6}))}</p>`}`);
+  let h=pipe+section(`<h2>${esc(t("mTitle"))}</h2><p class="lead">${esc(t("mSub"))}</p>${none?"":`<div class="numbers">${num(d.error_24,"m24")}${num(d.error_guess,"mg")}${num(d.tested,"mt")}${num(d.error_6,"m6")}</div>`}<div class="status ${state[0]}">${state[1]}</div>${none?"":`<p class="note">${esc(t("mCount",{n:d.checks_24+d.checks_6}))}</p>`}`);
   if(!none){
     const withData=d.cities.filter(c=>c.recent.length);
     if(!withData.some(c=>c.id===mCity))mCity=(withData.find(c=>c.id===current)||withData[0]).id;
@@ -268,7 +328,7 @@ async function sensorsPage(){
   s+=windSection(e.wind);
   const L=live&&live.score;
   s+=section(`<h2>${esc(t("eLive"))}</h2><p class="sub">${esc(t("eLiveSub"))}</p>${L&&L.checked?`<div class="numbers"><div><b>${L.checked}</b>${esc(t("eChecked"))}</div><div><b>${L.error}</b>${esc(t("eLiveErr"))}</div><div><b>${L.same}</b>${esc(t("eLiveSame"))}</div><div><b>${L.inside_percent}%</b>${esc(t("eInside"))}</div></div>`:`<div class="status">${esc(t("eLiveWait"))}</div>`}${live?`<p class="note">${esc(t(live.rolled_back?"eRolled":"eVersion",{v:live.version,n:live.sensors}))}</p>`:""}`);
-  s+=section(`<h2>${esc(t("eCities"))}</h2><div class="scroll"><table><thead><tr>${["city","eN","eOurs","eToday","eSat"].map(k=>`<th>${esc(t(k))}</th>`).join("")}</tr></thead><tbody>${[...o.cities].sort((a,b)=>b.forecasts-a.forecasts).map(c=>`<tr><td><strong>${esc(cityName(c.id))}</strong></td><td>${c.forecasts}</td><td>${c.said.toFixed(1)}</td><td>${c.today.toFixed(1)}</td><td>${c.satellite.toFixed(1)}</td></tr>`).join("")}</tbody></table></div><p class="note">${esc(t("eLimits"))}</p><p class="note">${esc(t("eCredit"))}</p>`);
+  s+=section(`<h2>${esc(t("eCities"))}</h2><div class="scroll"><table><thead><tr>${["city","eN","eOurs","eToday","eSat"].map(k=>`<th>${esc(t(k))}</th>`).join("")}</tr></thead><tbody>${[...o.cities].sort((a,b)=>b.forecasts-a.forecasts).map(c=>`<tr><td><strong>${esc(cityName(c.id))}</strong></td><td>${c.forecasts}</td><td>${c.said.toFixed(1)}</td><td>${c.today.toFixed(1)}</td><td>${c.satellite.toFixed(1)}</td></tr>`).join("")}</tbody></table></div><p class="note">${esc(t("eLimits"))}</p><p class="note">${esc(t("eCredit"))} ${esc(t("foot"))}</p>`);
   box.innerHTML=s;
 }
 
@@ -364,8 +424,9 @@ async function labPage(){
 /* ---------- get the app ---------- */
 let offer=null;
 const APPLE=/iPhone|iPad/.test(navigator.userAgent);
+$("use-alert").hidden=/ClearSkyApp/.test(navigator.userAgent);
 $("get").hidden=/ClearSkyApp/.test(navigator.userAgent)||matchMedia("(display-mode: standalone)").matches;
-if(APPLE){$("get-apk").hidden=true;$("get-how").dataset.t="gApple"}
+if(APPLE){$("get-apk").hidden=true;$("get-how").hidden=false}
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();offer=e;$("get-web").hidden=false});
 addEventListener("appinstalled",()=>{$("get-web").hidden=true});
 $("get-web").onclick=async()=>{if(!offer)return;offer.prompt();await offer.userChoice;offer=null;$("get-web").hidden=true};
@@ -374,8 +435,10 @@ $("get-web").onclick=async()=>{if(!offer)return;offer.prompt();await offer.userC
 function route(){
   const h=location.hash.slice(1),page=PAGES.includes(h)?h:"forecast";
   for(const p of ["forecast",...PAGES])$(p).hidden=p!==page;
-  document.querySelectorAll("nav a").forEach(a=>{const on=a.dataset.page===page;a.classList.toggle("on",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  document.querySelectorAll("nav a").forEach(a=>{const on=a.dataset.page===(ABOUT.includes(page)?"about":page)||a.dataset.tab===page;a.classList.toggle("on",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  $("tabs").hidden=!ABOUT.includes(page);
   if(page==="forecast")return forecastPage();
+  if(page==="cities")return citiesPage();
   return page==="lab"?labPage():page==="sensors"?sensorsPage():monitoringPage();
 }
 function setLanguage(){
@@ -385,7 +448,7 @@ function setLanguage(){
   route();
 }
 $("lang").onclick=()=>{lang=lang==="en"?"ur":"en";try{localStorage.setItem("lang",lang)}catch(e){}setLanguage()};
-document.querySelector('nav [data-page=forecast]').onclick=e=>{e.preventDefault();location.hash=current||"lahore";scrollTo(0,0)};
+document.querySelectorAll('[data-page=forecast]').forEach(a=>a.onclick=e=>{e.preventDefault();location.hash=current||"lahore";scrollTo(0,0)});
 addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(!$("forecast").hidden&&data&&!PAGES.includes(h)){show(h);return}route();scrollTo(0,0)});
 let width=innerWidth,timer;addEventListener("resize",()=>{if(innerWidth===width)return;width=innerWidth;clearTimeout(timer);timer=setTimeout(route,150)});
 setLanguage();

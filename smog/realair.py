@@ -246,7 +246,11 @@ def live(table, weather, bundle, now, counts=None):
             out[city] = {"source": "none", "nearest": nearest,
                          "km": round(DIST[city][nearest]) if nearest else None}
             continue
-        row = rows.loc[[city]]
+        row = rows.loc[[city]].copy()
+        if kind == "own" and row["near_24"].isna().all():
+            # No other city is sending data. The city's own sensors are enough for a forecast.
+            for near, own in (("near_24", "own_24"), ("near_6", "own_6"), ("near_before", "own_before")):
+                row[near] = row[own]
         if row[["sat_pm2_5", "near_24"]].isna().any().any():
             continue
         pm = float(bundle[kind].predict(row)[0])

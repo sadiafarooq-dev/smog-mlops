@@ -15,6 +15,7 @@ BAD = "predictions/real/bad.json"
 KEEP = pd.Timedelta(days=14)
 OLD = pd.Timedelta(hours=9)      # sensor readings older than this are not used
 JUDGE = 100                      # finished forecasts needed before a version is judged
+THIN = 0.6                       # ask again for a report with less than 60% of the usual cities
 WORSE = 1.25                     # bad: 25% worse than simply saying "same as today"
 
 
@@ -43,6 +44,23 @@ def newest_table(read, now, fetch=get_run):
         table = add_missing(table, until=t - STEP, most=40, pause=0.2, fetch=fetch)
     table.loc[t, list(CITIES)] = [values.get(c, (np.nan,))[0] for c in CITIES]
     return table.sort_index(), {c: n for c, (_, n) in values.items()}
+
+
+def refill(table, fetch=get_run, most=3):
+    """Sometimes a report comes before the sensors have sent their data. Ask for the emptiest ones again."""
+    day = table.tail(realair.DAY + 1).iloc[:-1]
+    found = day.notna().sum(axis=1)
+    usual = table.notna().sum(axis=1).median()
+    for t in found[found < THIN * usual].sort_values().index[:most]:
+        try:
+            run = fetch(t)
+        except Exception as e:      # the old values stay
+            print("no second try for", t, type(e).__name__)
+            break
+        for c, (v, _) in (city_values(run) if run else {}).items():
+            if pd.isna(table.at[t, c]):
+                table.loc[t, c] = v
+    return table
 
 
 def to_json(table):
@@ -85,6 +103,7 @@ def refresh(weather, read, write, load_bundle, now=None, fetch=get_run):
     """Returns {"cities": {...}, "info": {...}}. Called once an hour."""
     now = pd.Timestamp(now or pd.Timestamp.now("UTC").tz_localize(None))
     table, counts = newest_table(read, now, fetch)
+    table = refill(table, fetch)
     write(TABLE, to_json(table))
     if now - table.index[-1] > OLD:
         raise ValueError(f"the newest sensor reading is from {table.index[-1]}")

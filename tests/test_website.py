@@ -184,3 +184,13 @@ def test_new_name_is_on_every_page():
     for path in ("/", "/text.js", "/sw.js", "/manifest.json"):
         body = get(path)["body"]
         assert "ClearSky Pakistan" in body and "Tomorrow's air in Pakistan" not in body
+
+
+def test_every_text_exists_once_in_both_languages():
+    import re
+    body = (Path(__file__).parents[1] / "app/text.js").read_text(encoding="utf-8")
+    en, ur = body.split("const URDU")[0].split("\n},ur:{\n")
+    names = [re.findall(r'(?:^|[,{\n])([A-Za-z]\w*):"', re.sub(r'"[^"]*"', '""', part)) for part in (en, ur)]
+    for n in names:
+        assert len(n) == len(set(n)), "used twice: " + str({x for x in n if n.count(x) > 1})
+    assert set(names[0]) == set(names[1]) and len(names[0]) > 150
