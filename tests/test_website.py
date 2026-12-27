@@ -164,3 +164,23 @@ def test_every_city_has_an_urdu_name_and_a_place():
     for city, (lat, lon) in CITIES.items():
         assert f'{city}:"' in text
         assert 23 < lat < 37.5 and 60.5 < lon < 77.5
+
+
+def test_android_app_can_be_downloaded():
+    import base64
+    import io
+    import re
+    import zipfile
+    r = get("/clearsky.apk")
+    assert r["statusCode"] == 200 and r["headers"]["content-type"] == "application/vnd.android.package-archive"
+    names = zipfile.ZipFile(io.BytesIO(base64.b64decode(r["body"]))).namelist()
+    assert {"AndroidManifest.xml", "classes.dex", "resources.arsc"} <= set(names)
+    root = Path(__file__).parents[1]
+    used = set(re.findall(r"app/([\w.-]+)", (root / "app/Dockerfile").read_text()))
+    assert "clearsky.apk" in used and all((root / "app" / f).exists() for f in used)
+
+
+def test_new_name_is_on_every_page():
+    for path in ("/", "/text.js", "/sw.js", "/manifest.json"):
+        body = get(path)["body"]
+        assert "ClearSky Pakistan" in body and "Tomorrow's air in Pakistan" not in body

@@ -40,6 +40,7 @@ PAGES = {path: ((HERE / name).read_text(encoding="utf-8"), kind)
          for path, (name, kind) in FILES.items()}
 ICONS = {f"/icon-{n}.png": base64.b64encode((HERE / f"icon-{n}.png").read_bytes()).decode()
          for n in (192, 512)}
+APP = base64.b64encode((HERE / "clearsky.apk").read_bytes()).decode()  # the Android app
 URDU = telegram.urdu_names(PAGES["/text.js"][0])
 _memory = {"data": None, "tried_at": 0.0, "lab": None, "lab_at": 0.0,
            "real": (None, None), "push": None}
@@ -261,6 +262,11 @@ def handler(event, context):
         return telegram_reply(event)
     if path in PAGES:
         return reply(200, *PAGES[path])
+    if path == "/clearsky.apk":
+        return {"statusCode": 200, "body": APP, "isBase64Encoded": True,
+                "headers": {"content-type": "application/vnd.android.package-archive",
+                            "content-disposition": 'attachment; filename="ClearSky-Pakistan.apk"',
+                            "cache-control": "public, max-age=300"}}
     if path in ICONS:
         return {"statusCode": 200, "body": ICONS[path], "isBase64Encoded": True,
                 "headers": {"content-type": "image/png", "cache-control": "public, max-age=86400"}}

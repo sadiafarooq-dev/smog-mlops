@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ClearSky</string>
+    <string name="site">https://g7g3zzradi4fj3hotia74jwv3a0pxrlq.lambda-url.ap-southeast-2.on.aws/</string>
+    <string name="offline_title">No connection\nانٹرنیٹ نہیں ہے</string>
+    <string name="offline_text">The forecast could not be loaded. Check your internet, then try again.\n\nپیش گوئی لوڈ نہیں ہو سکی۔ انٹرنیٹ دیکھیں، پھر دوبارہ کوشش کریں۔</string>
+    <string name="retry">Try again / دوبارہ کوشش کریں</string>
+    <color name="ink">#16262e</color>
+    <color name="sky">#bcd3df</color>
+    <color name="paper">#eef2f3</color>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/ink</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowBackground">@color/sky</item>
+    </style>
+</resources>

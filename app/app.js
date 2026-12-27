@@ -151,6 +151,7 @@ function drawBell(id,mine){
   $("bell-off").hidden=!mine;$("bell-text").textContent=bellSay||(mine?t("aIsOn",{city:cityName(mine)}):"");
 }
 async function bell(id){
+  if(/ClearSkyApp/.test(navigator.userAgent))return;   // web alerts do not work inside the Android app
   if(!("serviceWorker" in navigator)||!("caches" in window))return;
   if(!("PushManager" in window)){   // iPhones allow it only for a website on the Home Screen
     if(/iPhone|iPad/.test(navigator.userAgent)){$("bell").hidden=false;$("bell-on").hidden=true;$("bell-text").textContent=t("aApple")}
@@ -359,6 +360,15 @@ async function labPage(){
   };
   $("r-s").oninput=$("r-n").oninput=amdahl;amdahl();
 }
+
+/* ---------- get the app ---------- */
+let offer=null;
+const APPLE=/iPhone|iPad/.test(navigator.userAgent);
+$("get").hidden=/ClearSkyApp/.test(navigator.userAgent)||matchMedia("(display-mode: standalone)").matches;
+if(APPLE){$("get-apk").hidden=true;$("get-how").dataset.t="gApple"}
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();offer=e;$("get-web").hidden=false});
+addEventListener("appinstalled",()=>{$("get-web").hidden=true});
+$("get-web").onclick=async()=>{if(!offer)return;offer.prompt();await offer.userChoice;offer=null;$("get-web").hidden=true};
 
 /* ---------- language, pages ---------- */
 function route(){

@@ -1,7 +1,38 @@
-# Tomorrow's air in Pakistan: parallel and distributed MLOps
+# ClearSky Pakistan
 
-Predicts the air quality index (US AQI) for 30 cities in Pakistan, 24 hours ahead.
-The website is live on AWS, in English and Urdu.
+**Fault-Tolerant Parallel and Distributed Smog Forecasting**
+
+COMSATS University Islamabad, Parallel and Distributed Computing, section SP23-BCS-B.
+Submitted to Sir Gohar Liaqat.
+
+By Sadia Farooq, Laiba Batool, Ameema Fatima, Ramish Noor and Noor Fatima.
+
+Forecasts the air quality of 30 cities in Pakistan, 24 hours ahead. The website runs on AWS, in English and Urdu.
+An Android app shows the same live website.
+
+- Website: https://g7g3zzradi4fj3hotia74jwv3a0pxrlq.lambda-url.ap-southeast-2.on.aws/
+- Code on GitHub: https://github.com/sadiafarooq-dev/smog-mlops
+
+## Where to find what
+
+| Course topic | File |
+|---|---|
+| Distributed training, 10 machines | `.github/workflows/train.yml` |
+| Parallel training, 4 workers in each machine | `smog/train.py` (function `search`) |
+| Shared queue: claim, heartbeat, take over, save once | `smog/queue.py` |
+| Crash test on 5 machines | `smog/cluster.py` |
+| Speedup with 1, 2, 5 and 10 machines | `smog/scaling.py` |
+| Speedup with 1, 2 and 4 workers | `smog/benchmark.py` |
+
+| Folder | Content |
+|---|---|
+| `smog/` | Data, models, parallel work, queue, monitoring |
+| `app/` | The website, the hourly work on AWS Lambda, and the finished Android app (`clearsky.apk`) |
+| `android/` | Source code of the Android app |
+| `aws/` | Setup and deployment on AWS |
+| `tests/` | 69 automatic tests |
+| `data/` | Readings of the real sensors |
+| `.github/workflows/` | The daily automatic jobs |
 
 ## Parallel and distributed computing
 - **Distributed:** 10 cloud machines share 30 cities, 3 cities each (`.github/workflows/train.yml`).
@@ -41,24 +72,30 @@ its answer, not what causes smog.
 - The outdoor advice follows the US AQI groups and is not medical advice.
 
 ## Run
+Needs Python 3.13. We ran it on Linux, the same system as the cloud machines.
+
     pip install -r requirements.txt
-    python -m pytest -q
-    python -m smog.train --city lahore
+    python -m pytest -q                             # all 69 tests, about 2 minutes
+    python -m smog.benchmark --workers 1 2 4        # parallel speedup, about 2 minutes, made-up data
+    python -m smog.train --city lahore              # trains 18 models for Lahore, needs internet
+
+The times and the speedup depend on the computer. The results in the report come from the cloud machines.
+The parts for 5 and 10 machines run on GitHub Actions and need the project's AWS storage.
 
 ## Real sensors
 
 The satellite-based data misses much of the smog on the ground. `smog/realair.py` forecasts what the
 real PM2.5 sensors will show over the next 24 hours.
 
-| 34,403 past forecasts, 25 cities, July 2025 to December 2026 | Average error (RMSE, µg/m³) |
+| 35,632 past forecasts, 26 cities, July 2025 to December 2026 | Average error (RMSE, µg/m³) |
 |---|---|
-| Our model | **19.9** |
-| Same as today | 23.3 |
-| Satellite-based data (CAMS) | 47.8 |
+| Our model | **20.7** |
+| Same as today | 24.4 |
+| Satellite-based data (CAMS) | 48.4 |
 
 Each month was forecast by a model that learned only from earlier months. The likely range was built to
-hold 80% of real values and held 81%. For a city whose own sensors are hidden from the model, the error is
-31.5 (nearby average 35.0, CAMS 45.8). Most sensors are low-cost and small cities have only one or two.
+hold 80% of real values and held 81%. For a city whose own sensors are hidden from the model, the average
+error is 32.0. Most sensors are low-cost and small cities have only one or two.
 
 - `smog/realtrain.py` new readings and a new model every day. It goes live only if it beats "same as today".
 - `smog/realserve.py` live forecasts, checks against the sensors, and automatic rollback of a bad model.
@@ -78,6 +115,13 @@ OpenAQ, collected in the smog-replay archive (github.com/zulfkicar/smog-replay).
 strongly when the wind blows from it? With the forecast model: is the error smaller with the wind, and is it
 worse again when the wind is turned around (the control)? The live model uses the wind only if the test shows
 a clear gain. The test itself was checked on made-up worlds with and without travelling smog.
+
+## Android app
+
+`android/` is a small app without extra libraries. It opens the live website in full screen and adds a start screen,
+the back button and a message in English and Urdu when there is no internet. Links to other websites open in the browser.
+It is not a separate native app, and it has no smog alerts. `android/build.sh` builds it without Android Studio.
+The website offers it under "ClearSky on your phone". It needs Android 7 or newer.
 
 ## Smog alerts
 

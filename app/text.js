@@ -1,7 +1,7 @@
 "use strict";
 // Every sentence on the website, in English and Urdu.
 const TEXT={en:{
-title:"Tomorrow's air in Pakistan",other:"اردو",otherLabel:"Change language to Urdu",
+title:"ClearSky Pakistan",other:"اردو",otherLabel:"Change language to Urdu",
 navForecast:"Forecast",navMonitor:"Monitoring",navLab:"Parallel lab",
 loading:"Loading the latest forecast",justNow:"Updated just now",minsAgo:"Updated {n} minutes ago",hoursAgo:"Updated {n} hours ago",delayed:"New data is delayed.",
 choose:"Choose a city",expected:"Expected {day} at {hour}. It is {now} now.",dust:"This looks more like desert dust than smoke: there is far more coarse dust than fine dust in the air now.",worse:"Worse before then: {v}, {level}, {day} at {hour}. {advice}",
@@ -64,9 +64,10 @@ aIsOn:"Alerts are on for {city}. You get a message in the evening when unhealthy
 aDone:"Done. A first message for {city} is on its way to this device. After that, you get one in the evening only when unhealthy air is coming.",
 aStopped:"Alerts are off. Your device was removed from our list.",aDenied:"Notifications are blocked for this website. Allow them in the site settings of your browser, then try again.",
 aFailed:"The alert could not be turned on. Check your internet, then try again in Chrome.",
-aApple:"For smog alerts on an iPhone: tap Share, then “Add to Home Screen”, and open the website from there."
+aApple:"For smog alerts on an iPhone: tap Share, then “Add to Home Screen”, and open the website from there.",
+gTitle:"ClearSky on your phone",gSub:"The app shows the same live forecasts as this website.",gApk:"Download the Android app",gInstall:"Install from the browser",gHow:"Open the downloaded file on your phone. Android may ask you to allow apps from this source. The app has no smog alerts yet. For alerts, use this website in Chrome.",gApple:"On an iPhone: open this website in Safari, tap Share, then “Add to Home Screen”."
 },ur:{
-title:"پاکستان میں کل کی ہوا",other:"English",otherLabel:"زبان انگریزی کریں",
+title:"کلیئر اسکائی پاکستان",other:"English",otherLabel:"زبان انگریزی کریں",
 navForecast:"پیش گوئی",navMonitor:"نگرانی",navLab:"پیرالل لیب",
 loading:"تازہ پیش گوئی لوڈ ہو رہی ہے",justNow:"ابھی اپ ڈیٹ ہوا",minsAgo:"{n} منٹ پہلے اپ ڈیٹ ہوا",hoursAgo:"{n} گھنٹے پہلے اپ ڈیٹ ہوا",delayed:"نیا ڈیٹا آنے میں دیر ہے۔",
 choose:"شہر چنیں",expected:"{day} {hour} کی پیش گوئی۔ اس وقت {now} ہے۔",dust:"یہ دھوئیں سے زیادہ صحرائی گرد لگتی ہے: اس وقت ہوا میں باریک ذرات سے کہیں زیادہ موٹے ذرات ہیں۔",worse:"اس سے پہلے صورتحال زیادہ خراب ہو گی: {v}، {level}، {day} {hour}۔ {advice}",
@@ -129,6 +130,7 @@ aIsOn:"{city} کے الرٹ آن ہیں۔ جب مضر صحت ہوا متوقع �
 aDone:"ہو گیا۔ {city} کا پہلا پیغام اس ڈیوائس پر آ رہا ہے۔ اس کے بعد پیغام شام کو صرف تب آئے گا جب مضر صحت ہوا متوقع ہو۔",
 aStopped:"الرٹ بند ہیں۔ آپ کی ڈیوائس ہماری فہرست سے نکال دی گئی ہے۔",aDenied:"اس ویب سائٹ کے نوٹیفکیشن بند ہیں۔ براؤزر کی سائٹ سیٹنگز میں اجازت دیں، پھر دوبارہ کوشش کریں۔",
 aFailed:"الرٹ آن نہیں ہو سکا۔ انٹرنیٹ دیکھیں، پھر Chrome میں دوبارہ کوشش کریں۔",
-aApple:"آئی فون پر سموگ الرٹ کے لیے: Share دبائیں، پھر ”Add to Home Screen“، اور ویب سائٹ وہاں سے کھولیں۔"
+aApple:"آئی فون پر سموگ الرٹ کے لیے: Share دبائیں، پھر ”Add to Home Screen“، اور ویب سائٹ وہاں سے کھولیں۔",
+gTitle:"کلیئر اسکائی آپ کے فون پر",gSub:"ایپ میں وہی تازہ پیش گوئی ہے جو اس ویب سائٹ پر ہے۔",gApk:"اینڈرائیڈ ایپ ڈاؤن لوڈ کریں",gInstall:"براؤزر سے انسٹال کریں",gHow:"ڈاؤن لوڈ کی ہوئی فائل فون پر کھولیں۔ اینڈرائیڈ اس جگہ سے ایپ انسٹال کرنے کی اجازت مانگ سکتا ہے۔ ایپ میں ابھی سموگ الرٹ نہیں ہیں۔ الرٹ کے لیے یہ ویب سائٹ Chrome میں کھولیں۔",gApple:"آئی فون پر: یہ ویب سائٹ Safari میں کھولیں، Share دبائیں، پھر ”Add to Home Screen“۔"
 }};
 const URDU={lahore:"لاہور",karachi:"کراچی",islamabad:"اسلام آباد",faisalabad:"فیصل آباد",multan:"ملتان",peshawar:"پشاور",quetta:"کوئٹہ",sialkot:"سیالکوٹ",gujranwala:"گوجرانوالہ",hyderabad:"حیدرآباد",sargodha:"سرگودھا",bahawalpur:"بہاولپور",sukkur:"سکھر",larkana:"لاڑکانہ",rahim_yar_khan:"رحیم یار خان",dera_ghazi_khan:"ڈیرہ غازی خان",dera_ismail_khan:"ڈیرہ اسماعیل خان",abbottabad:"ایبٹ آباد",mardan:"مردان",gujrat:"گجرات",jhang:"جھنگ",sahiwal:"ساہیوال",okara:"اوکاڑہ",nawabshah:"نوابشاہ",mirpur_khas:"میرپور خاص",gwadar:"گوادر",turbat:"تربت",khuzdar:"خضدار",mingora:"مینگورہ",bannu:"بنوں"};

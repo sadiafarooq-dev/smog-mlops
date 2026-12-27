@@ -1,5 +1,5 @@
 // Runs in the background of the browser, also when our page is closed.
-const FALLBACK = { title: "Tomorrow's air in Pakistan", body: "Open to see the new forecast.", url: "/", lang: "en" };
+const FALLBACK = { title: "ClearSky Pakistan", body: "Open to see the new forecast.", url: "/", lang: "en" };
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
