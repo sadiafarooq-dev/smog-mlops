@@ -5,7 +5,7 @@
 COMSATS University Islamabad, Parallel and Distributed Computing, section SP23-BCS-B.
 Submitted to Sir Gohar Liaqat.
 
-By Sadia Farooq, Laiba Batool, Ameema Fatima, Ramish Noor and Noor Fatima.
+By Sadia Farooq
 
 Forecasts the air quality of 30 cities in Pakistan, 24 hours ahead. The website runs on AWS, in English and Urdu.
 An Android app shows the same live website.
